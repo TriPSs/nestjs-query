@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common'
 import {
   Class,
   DeepPartial,
@@ -12,6 +13,7 @@ import {
   QueryRelationsOptions,
   SortDirection,
   SortField,
+  UpdateManyResponse,
   UpdateOneOptions
 } from '@ptc-org/nestjs-query-core'
 import {
@@ -84,12 +86,24 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return getTableColumns(this.options.table as never)
   }
 
-  private get pk(): Column {
-    const pk = Object.values(this.columns).find((column) => column.primary)
-    if (!pk) {
-      throw new Error('Unable to detect the primary key column of the table')
+  /** The single primary-key entry, or a clear error when the table has none or several. */
+  private get pkEntry(): [string, Column] {
+    const pks = Object.entries(this.columns).filter(([, column]) => column.primary)
+    if (pks.length === 0) {
+      throw new Error('Unable to detect a single primary key column of the table — composite primary keys are not supported')
     }
-    return pk
+    if (pks.length > 1) {
+      throw new Error('Composite primary keys are not supported')
+    }
+    return pks[0]
+  }
+
+  private get pk(): Column {
+    return this.pkEntry[1]
+  }
+
+  private get pkName(): string {
+    return this.pkEntry[0]
   }
 
   async findById(id: string | number, _opts?: FindByIdOptions<DTO>): Promise<DTO | undefined> {
@@ -100,7 +114,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   async getById(id: string | number, opts?: GetByIdOptions<DTO>): Promise<DTO> {
     const row = await this.findById(id, opts)
     if (!row) {
-      throw new Error(`Record with id ${id} not found`)
+      throw new NotFoundException(`Record with id ${id} not found`)
     }
     return row
   }
@@ -152,15 +166,25 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   async updateOne(id: string | number, update: U, _opts?: UpdateOneOptions<DTO>): Promise<DTO> {
     const rows = await this.options.db.update(this.options.table).set(update).where(eq(this.pk, id)).returning()
     if (!rows.length) {
-      throw new Error(`Unable to find record with id ${id}`)
+      throw new NotFoundException(`Unable to find record with id ${id}`)
     }
     return rows[0] as DTO
+  }
+
+  async updateMany(update: U, filter: Filter<DTO>): Promise<UpdateManyResponse> {
+    let qb = this.options.db.update(this.options.table).set(update)
+    const where = this.buildWhere(filter)
+    if (where) {
+      qb = qb.where(where)
+    }
+    const rows = await qb.returning()
+    return { updatedCount: rows.length }
   }
 
   async deleteOne(id: number | string, _opts?: DeleteOneOptions<DTO>): Promise<DTO> {
     const rows = await this.options.db.delete(this.options.table).where(eq(this.pk, id)).returning()
     if (!rows.length) {
-      throw new Error(`Unable to find record with id ${id}`)
+      throw new NotFoundException(`Unable to find record with id ${id}`)
     }
     return rows[0] as DTO
   }
@@ -346,10 +370,6 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       throw new Error('The drizzle instance has no relational query API: create it with drizzle({ client, relations })')
     }
     return db.query[relationsKey]
-  }
-
-  private get pkName(): string {
-    return Object.entries(this.columns).find(([, column]) => column.primary)![0]
   }
 
   private async fetchOwnRow(

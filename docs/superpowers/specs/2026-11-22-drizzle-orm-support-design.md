@@ -105,7 +105,7 @@ green without proving anything on Postgres.
 | Phase | Content | Notes |
 | --- | --- | --- |
 | 1 — POC (done) | CRUD, filters, read relations, SQL COUNT counts, Postgres suite | this branch |
-| 1.5 | Audit fixes: `updateMany`, `NotFoundException` on getById/updateOne/deleteOne, composite-PK guard | small, do before any release |
+| 1.5 (done) | Audit fixes: `updateMany`, `NotFoundException` on getById/updateOne/deleteOne, composite-PK guard | small, do before any release |
 | 2 | Aggregates + SortNulls + cursor paging + per-dialect ILIKE | mechanical |
 | 3 | Relation mutations (FK first, then junction tables) | the big one, pure SQL |
 | 4 | e2e example (`examples/drizzle/`, Postgres + docker-compose) | copies existing patterns |
