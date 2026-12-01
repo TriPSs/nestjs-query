@@ -108,6 +108,14 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
     expect(nulls.map((u) => u.name)).toContain('Hedy Lamarr')
   })
 
+  it('matches iLike case-insensitively on Postgres', async () => {
+    await usersService.createMany([{ name: 'Ada Lovelace' }])
+    const rows = await usersService.query({ filter: { name: { iLike: 'ADA%' } } })
+    expect(rows.map((u) => u.name)).toContain('Ada Lovelace')
+    const notRows = await usersService.query({ filter: { name: { notILike: 'ADA%' } } })
+    expect(notRows.map((u) => u.name)).not.toContain('Ada Lovelace')
+  })
+
   it('queries relations through the relational query API', async () => {
     const [ada] = await usersService.query({ filter: { name: { eq: 'Ada Lovelace' } } })
     await todosService.createMany([

@@ -17,9 +17,13 @@ the relational query API for reading relations; the value is the key of the tabl
 your `defineRelations()` schema. Pass the same `relations` object to enable SQL
 `COUNT` in `countRelations` (otherwise it loads the related rows and counts them).
 
-- Supported: CRUD, basic filters, sorting, offset paging, read relations, counts.
-- Not supported yet: relation mutations (`addRelations`/`setRelations`/`removeRelations`)
-  and aggregations; both throw `NotImplementedException`.
+- Supported: CRUD, basic filters (including case-insensitive `iLike` on Postgres), sorting
+  with `SortNulls`, offset paging, read relations, counts, and aggregates (`aggregate` and
+  `aggregateRelations`: count/sum/avg/min/max with `groupBy`, including date-part grouping).
+  `aggregateRelations` requires the `relations` schema (FK-based relations only; junction
+  tables and composite foreign keys are rejected explicitly).
+- Not supported yet: relation mutations (`addRelations`/`setRelations`/`removeRelations`);
+  they throw `NotImplementedException`.
 
 The Postgres test suite (`__tests__/drizzle-query.pg.spec.ts`) reuses the postgres
 service from `examples/docker-compose.yml` (port 5436) and skips automatically when no
