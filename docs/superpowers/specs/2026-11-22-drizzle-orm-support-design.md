@@ -1,7 +1,7 @@
 # Drizzle ORM support — feasibility design
 
 Date: 2026-11-22
-Status: POC validated (45 tests green: lint, test, build via isox — 41 on SQLite, 4 on Postgres 14)
+Status: POC validated (45 tests green: lint, test, build via isox — 41 on SQLite, 4 on Postgres 14); audited 2026-12-01, see POC audit
 Worktree: `.worktrees/feat-drizzle-orm` (branch `feat/drizzle-orm-support`, based on `feat/nestjs-12-support`)
 
 ## Verdict
@@ -70,19 +70,42 @@ Drizzle 1.0.0-rc.5. It ships as `packages/query-drizzle` (~600 lines of src, ~70
 
 ## Not implemented (by design)
 
-- `addRelations`, `setRelations`, `removeRelations`: Drizzle offers nothing for relation
-  mutation; it requires manual FK/junction-table SQL. This is the biggest remaining
-  chunk (the TypeORM relation service is ~520 lines). Core's NoOp base already rejects
-  these calls.
+- `addRelations`, `setRelations`, `setRelation`, `removeRelations`, `removeRelation`:
+  Drizzle offers nothing for relation mutation; it requires manual FK/junction-table SQL.
+  This is the biggest remaining chunk (the TypeORM relation service is ~520 lines). Core's
+  NoOp base already rejects these calls.
+- `updateMany`: part of the `QueryService` contract and exposed by the GraphQL CRUD
+  resolver; not implemented in the POC (see audit below).
 - `aggregate` / `aggregateRelations`: SQL `count/sum/avg/min/max` + `groupBy` are
   available in drizzle; straightforward but out of POC scope.
 - Soft delete / `withDeleted`, `SortNulls` in ORDER BY, cursor paging: later phases.
+
+## POC audit (2026-12-01, code review)
+
+Gaps found outside the planned phases:
+
+1. **`updateMany` is missing and unlisted** — the NoOp base rejects it, so the GraphQL
+   `updateMany` mutation fails at runtime with `NotImplementedException`. Smallest fix:
+   `db.update(table).set(update).where(buildWhere(filter)).returning(pk)` →
+   `{ updatedCount: rows.length }`.
+2. **Plain `Error` instead of `NotFoundException`** in `getById`, `updateOne`, `deleteOne`
+   (`drizzle-query.service.ts:103,155,163`): a missing id surfaces as a GraphQL 500 instead
+   of a 404. The TypeORM adapter throws `NotFoundException`
+   (`query-typeorm/src/services/typeorm-query.service.ts:187`).
+3. **Composite primary keys are silently unsupported**: `pk` picks the first `primary`
+   column, and `pkName` non-null-asserts the same lookup — a table without a detectable PK
+   fails with an opaque `TypeError`. Throw an explicit error instead.
+
+Also: the Postgres suite (`drizzle-query.pg.spec.ts`) uses `describe.skipIf(!pgAvailable)`,
+and `test.yml` provides no postgres service — the 4 PG tests always skip in CI, so CI is
+green without proving anything on Postgres.
 
 ## Phasing (full adapter, estimated from the TypeORM adapter's ~2.7k src / ~4.3k test)
 
 | Phase | Content | Notes |
 | --- | --- | --- |
 | 1 — POC (done) | CRUD, filters, read relations, SQL COUNT counts, Postgres suite | this branch |
+| 1.5 | Audit fixes: `updateMany`, `NotFoundException` on getById/updateOne/deleteOne, composite-PK guard | small, do before any release |
 | 2 | Aggregates + SortNulls + cursor paging + per-dialect ILIKE | mechanical |
 | 3 | Relation mutations (FK first, then junction tables) | the big one, pure SQL |
 | 4 | e2e example (`examples/drizzle/`, Postgres + docker-compose) | copies existing patterns |
@@ -97,3 +120,5 @@ Drizzle 1.0.0-rc.5. It ships as `packages/query-drizzle` (~600 lines of src, ~70
   package grows, consider a minimal structural interface per dialect instead.
 - **Dialect coverage**: tests run on SQLite only. Postgres should work unchanged
   (the builders are dialect-agnostic) but is unproven until phase 4.
+- **API ergonomics** (`relationsKey`/`relations`, no module/`forFeature()`): deliberate POC
+  simplification; decide whether to add a `DrizzleModule.forFeature()` before release.
