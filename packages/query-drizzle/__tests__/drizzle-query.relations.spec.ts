@@ -40,7 +40,7 @@ describe('DrizzleQueryService - read relations', () => {
       CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
     `)
     const db = drizzle({ client, relations })
-    usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users' })
+    usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users', relations })
     todosService = new DrizzleQueryService<typeof todoItems.$inferSelect>({
       db,
       table: todoItems,
@@ -141,5 +141,32 @@ describe('DrizzleQueryService - read relations', () => {
     const countedQuery = queries.find((query) => /count/i.test(query))
     expect(countedQuery).toBeDefined()
     expect(countedQuery).toMatch(/group by/i)
+  })
+
+  it('aggregateRelations aggregates relations for a single DTO', async () => {
+    const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
+    const result = await usersService.aggregateRelations(
+      TodoItemDto,
+      'todoItems',
+      ada,
+      {},
+      { count: [{ field: 'id', args: {} }] }
+    )
+    expect(result).toEqual([{ count: { id: 3 } }])
+  })
+
+  it('aggregateRelations returns a Map of aggregates for an array of DTOs', async () => {
+    const all = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+    const map = (await usersService.aggregateRelations(
+      TodoItemDto,
+      'todoItems',
+      all,
+      {},
+      {
+        count: [{ field: 'id', args: {} }]
+      }
+    )) as Map<{ id: number; name: string }, { count: { id: number } }[]>
+    expect(map.get(all[0])).toEqual([{ count: { id: 3 } }])
+    expect(map.get(all[1])).toEqual([{ count: { id: 1 } }])
   })
 })

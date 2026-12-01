@@ -1,5 +1,8 @@
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
 import {
+  AggregateOptions,
+  AggregateQuery,
+  AggregateResponse,
   Class,
   DeepPartial,
   DeleteManyResponse,
@@ -8,6 +11,7 @@ import {
   FindByIdOptions,
   FindRelationOptions,
   GetByIdOptions,
+  GroupBy,
   NoOpQueryService,
   Query,
   QueryRelationsOptions,
@@ -19,6 +23,7 @@ import {
 import {
   and,
   asc,
+  avg,
   between,
   type Column,
   count,
@@ -27,17 +32,22 @@ import {
   getTableColumns,
   gt,
   gte,
+  ilike,
   inArray,
   isNull,
   like,
   lt,
   lte,
+  max,
+  min,
   ne,
   not,
   notBetween,
   notInArray,
   or,
-  type SQL
+  type SQL,
+  sql,
+  sum
 } from 'drizzle-orm'
 
 type Columns = Record<string, Column>
@@ -84,6 +94,15 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
 
   private get columns(): Columns {
     return getTableColumns(this.options.table as never)
+  }
+
+  /** Dialect of the table, inferred from the drizzle column type prefix (e.g. `SQLiteInteger`, `PgInteger`). */
+  private get dialect(): 'sqlite' | 'pg' | 'mysql' | 'unknown' {
+    const sample = Object.values(this.columns)[0]?.columnType as string | undefined
+    if (sample?.startsWith('SQLite')) return 'sqlite'
+    if (sample?.startsWith('Pg')) return 'pg'
+    if (sample?.startsWith('MySql')) return 'mysql'
+    return 'unknown'
   }
 
   /** The single primary-key entry, or a clear error when the table has none or several. */
@@ -148,6 +167,25 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
     const rows = await qb
     return Number(rows[0]?.value ?? 0)
+  }
+
+  async aggregate(
+    filter: Filter<DTO>,
+    aggregate: AggregateQuery<DTO>,
+    _opts?: AggregateOptions
+  ): Promise<AggregateResponse<DTO>[]> {
+    const selects = this.buildAggregateSelect(aggregate, this.columns)
+    let qb = this.options.db.select(selects).from(this.options.table)
+    const where = this.buildWhere(filter)
+    if (where) {
+      qb = qb.where(where)
+    }
+    const groupBy = this.buildGroupByChunks(aggregate, this.columns)
+    if (groupBy.length) {
+      qb = qb.groupBy(...groupBy)
+    }
+    const rows = (await qb) as Record<string, unknown>[]
+    return rows.map((row) => this.convertAggregateRow(row, aggregate))
   }
 
   async createOne(item: C): Promise<DTO> {
@@ -305,6 +343,59 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     )
   }
 
+  /** Aggregates over the relation rows, grouped by the parent FK (plus the requested group-by fields). */
+  async aggregateRelations<Relation extends object>(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _RelationClass: Class<Relation>,
+    relationName: string,
+    dto: DTO,
+    filter: Filter<Relation>,
+    aggregate: AggregateQuery<Relation>
+  ): Promise<AggregateResponse<Relation>[]>
+  async aggregateRelations<Relation extends object>(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _RelationClass: Class<Relation>,
+    relationName: string,
+    dtos: DTO[],
+    filter: Filter<Relation>,
+    aggregate: AggregateQuery<Relation>
+  ): Promise<Map<DTO, AggregateResponse<Relation>[]>>
+  async aggregateRelations<Relation extends object>(
+    _RelationClass: Class<Relation>,
+    relationName: string,
+    dto: DTO | DTO[],
+    filter: Filter<Relation>,
+    aggregate: AggregateQuery<Relation>
+  ): Promise<Map<DTO, AggregateResponse<Relation>[]> | AggregateResponse<Relation>[]> {
+    const { fkColumn, targetTable } = this.fkRelation(relationName, 'aggregateRelations')
+    const targetColumns = getTableColumns(targetTable as never) as Columns
+    const ids = Array.isArray(dto)
+      ? dto.map((d) => (d as Record<string, unknown>)[this.pkName])
+      : [(dto as Record<string, unknown>)[this.pkName]]
+    const conditions = [inArray(fkColumn, ids as never)]
+    const filterCondition = this.buildWhere(filter as Filter<any>, targetColumns)
+    if (filterCondition) {
+      conditions.push(filterCondition)
+    }
+    const selects = { fk: fkColumn, ...this.buildAggregateSelect(aggregate, targetColumns) }
+    let qb = this.options.db
+      .select(selects)
+      .from(targetTable)
+      .where(and(...conditions))
+    qb = qb.groupBy(fkColumn, ...this.buildGroupByChunks(aggregate, targetColumns))
+    const rows = (await qb) as Record<string, unknown>[]
+    if (!Array.isArray(dto)) {
+      return rows.map((row) => this.convertAggregateRow(row, aggregate))
+    }
+    const byFk = new Map<unknown, AggregateResponse<Relation>[]>()
+    for (const row of rows) {
+      const list = byFk.get(row.fk) ?? []
+      list.push(this.convertAggregateRow(row, aggregate))
+      byFk.set(row.fk, list)
+    }
+    return new Map(dto.map((d) => [d, byFk.get((d as Record<string, unknown>)[this.pkName]) ?? []]))
+  }
+
   /** Counts related rows with a grouped SQL COUNT, derived from the relations schema. */
   private async sqlCountRelations(
     relationName: string,
@@ -358,6 +449,112 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     | undefined {
     const schema = this.options.relations as Record<string, any> | undefined
     return schema?.[this.options.relationsKey as string]?.relations?.[relationName]
+  }
+
+  /** Resolves an FK-based relation from the schema, rejecting the shapes SQL cannot express yet. */
+  private fkRelation(relationName: string, method: string): { fkColumn: Column; targetTable: unknown } {
+    const relation = this.relationInfo(relationName)
+    if (!relation) {
+      throw new Error('The relations schema is required: pass the defineRelations() output to the service')
+    }
+    if (relation.through || relation.throughTable) {
+      throw new Error(`${method} does not support many-to-many (junction table) relations yet`)
+    }
+    if (relation.targetColumns.length !== 1) {
+      throw new Error(`${method} does not support composite foreign keys yet`)
+    }
+    return { fkColumn: relation.targetColumns[0], targetTable: relation.targetTable }
+  }
+
+  /** Builds the select object for an aggregate query, keyed like the TypeORM adapter (`COUNT_field`, `GROUP_BY_field`). */
+  private buildAggregateSelect(aggregate: AggregateQuery<any>, columns: Columns): Record<string, SQL> {
+    const funcs = [
+      ['COUNT', aggregate.count, count],
+      ['SUM', aggregate.sum, sum],
+      ['AVG', aggregate.avg, avg],
+      ['MAX', aggregate.max, max],
+      ['MIN', aggregate.min, min]
+    ] as const
+    const selects: Record<string, SQL> = {}
+    for (const [name, fields, fn] of funcs) {
+      for (const { field } of fields ?? []) {
+        const column = columns[field as string]
+        if (!column) {
+          throw new Error(`Unknown aggregate field: ${String(field)}`)
+        }
+        selects[`${name}_${String(field)}`] = fn(column) as SQL
+      }
+    }
+    for (const { field, args } of aggregate.groupBy ?? []) {
+      const column = columns[field as string]
+      if (!column) {
+        throw new Error(`Unknown aggregate field: ${String(field)}`)
+      }
+      selects[`GROUP_BY_${String(field)}`] = this.buildGroupByChunk(args?.by, column)
+    }
+    if (!Object.keys(selects).length) {
+      throw new BadRequestException('No aggregate fields found.')
+    }
+    return selects
+  }
+
+  private buildGroupByChunks(aggregate: AggregateQuery<any>, columns: Columns): SQL[] {
+    return (aggregate.groupBy ?? []).map(({ field, args }) => {
+      const column = columns[field as string]
+      if (!column) {
+        throw new Error(`Unknown aggregate field: ${String(field)}`)
+      }
+      return this.buildGroupByChunk(args?.by, column)
+    })
+  }
+
+  /** Date-part chunk for a group-by field, per dialect. */
+  private buildGroupByChunk(by: GroupBy | undefined, column: Column): SQL {
+    if (!by) {
+      return sql`${column}`
+    }
+    if (this.dialect === 'sqlite') {
+      const format = { [GroupBy.DAY]: '%Y-%m-%d', [GroupBy.WEEK]: '%Y-%W', [GroupBy.MONTH]: '%Y-%m', [GroupBy.YEAR]: '%Y' }[by]
+      return sql`strftime(${format}, ${column})`
+    }
+    if (this.dialect === 'pg') {
+      const part = { [GroupBy.DAY]: 'day', [GroupBy.WEEK]: 'week', [GroupBy.MONTH]: 'month', [GroupBy.YEAR]: 'year' }[by]
+      return sql`date_trunc(${part}, ${column})`
+    }
+    if (this.dialect === 'mysql') {
+      if (by === GroupBy.DAY) {
+        return sql`DATE(${column})`
+      }
+      if (by === GroupBy.WEEK) {
+        return sql`DATE_SUB(DATE(${column}), INTERVAL WEEKDAY(${column}) DAY)`
+      }
+      if (by === GroupBy.MONTH) {
+        return sql`DATE_FORMAT(${column}, '%Y-%m-01')`
+      }
+      return sql`DATE_FORMAT(${column}, '%Y-01-01')`
+    }
+    throw new Error(`Group by ${by} is not supported for the current dialect`)
+  }
+
+  /** Maps a raw aggregate row back to the core `AggregateResponse` shape. */
+  private convertAggregateRow<T>(row: Record<string, unknown>, aggregate: AggregateQuery<T>): AggregateResponse<T> {
+    const response: Record<string, unknown> = {}
+    for (const func of ['count', 'sum', 'avg', 'max', 'min'] as const) {
+      const fields = aggregate[func]
+      if (fields?.length) {
+        response[func] = Object.fromEntries(
+          fields.map(({ field }) => {
+            const raw = row[`${func.toUpperCase()}_${String(field)}`]
+            // drivers return SUM/AVG as strings; the core contract types them as numbers
+            return [field, func === 'max' || func === 'min' || raw === null ? raw : Number(raw)]
+          })
+        )
+      }
+    }
+    if (aggregate.groupBy?.length) {
+      response.groupBy = Object.fromEntries(aggregate.groupBy.map(({ field }) => [field, row[`GROUP_BY_${String(field)}`]]))
+    }
+    return response
   }
 
   /** Relational query API of the drizzle instance (requires `relationsKey` and `drizzle({ client, relations })`). */
@@ -553,23 +750,21 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       case 'notIn':
         return notInArray(column, value as never)
       case 'between': {
-        const [min, max] = value as [never, never]
-        return between(column, min, max)
+        const [minValue, maxValue] = value as [never, never]
+        return between(column, minValue, maxValue)
       }
       case 'notBetween': {
-        const [min, max] = value as [never, never]
-        return notBetween(column, min, max)
+        const [minValue, maxValue] = value as [never, never]
+        return notBetween(column, minValue, maxValue)
       }
       case 'like':
         return like(column, value as string)
       case 'notLike':
         return not(like(column, value as string)) as SQL
-      // shortcut: no cross-dialect ILIKE exists; LIKE is already case-insensitive for ASCII on SQLite/MySQL,
-      // upgrade to `sql` with lower() per dialect when Postgres support matters
       case 'iLike':
-        return like(column, value as string)
+        return this.dialect === 'pg' ? ilike(column, value as string) : like(column, value as string)
       case 'notILike':
-        return not(like(column, value as string)) as SQL
+        return this.dialect === 'pg' ? (not(ilike(column, value as string)) as SQL) : (not(like(column, value as string)) as SQL)
       default:
         throw new Error(`Unsupported filter operator: ${op}`)
     }
@@ -581,7 +776,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       if (!column) {
         throw new Error(`Unknown sort field: ${String(s.field)}`)
       }
-      return s.direction === SortDirection.DESC ? desc(column) : asc(column)
+      const order = s.direction === SortDirection.DESC ? desc(column) : asc(column)
+      // SortNulls values are the SQL keywords themselves ('NULLS FIRST' / 'NULLS LAST')
+      return s.nulls ? sql`${order} ${sql.raw(s.nulls)}` : order
     })
   }
 }

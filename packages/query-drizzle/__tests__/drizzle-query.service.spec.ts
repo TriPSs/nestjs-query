@@ -1,5 +1,5 @@
-import { NotFoundException } from '@nestjs/common'
-import { SortDirection } from '@ptc-org/nestjs-query-core'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
+import { GroupBy, SortDirection, SortNulls } from '@ptc-org/nestjs-query-core'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -130,6 +130,58 @@ describe('DrizzleQueryService - CRUD', () => {
     expect(await service.count({})).toBe(1)
   })
 
+  it('aggregate returns count, sum, avg, min and max', async () => {
+    await service.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: 45 },
+      { name: 'Hedy', age: null }
+    ])
+    const [result] = await service.aggregate(
+      { name: { neq: 'Hedy' } },
+      {
+        count: [{ field: 'id', args: {} }],
+        sum: [{ field: 'age', args: {} }],
+        avg: [{ field: 'age', args: {} }],
+        min: [{ field: 'age', args: {} }],
+        max: [{ field: 'age', args: {} }]
+      }
+    )
+    expect(result.count).toEqual({ id: 2 })
+    expect(result.sum).toEqual({ age: 81 })
+    expect(result.avg).toEqual({ age: 40.5 })
+    expect(result.min).toEqual({ age: 36 })
+    expect(result.max).toEqual({ age: 45 })
+  })
+
+  it('aggregate groups by a field', async () => {
+    await service.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: 45 },
+      { name: 'Hedy', age: 36 }
+    ])
+    const result = await service.aggregate({}, { count: [{ field: 'id', args: {} }], groupBy: [{ field: 'age', args: {} }] })
+    const byAge = new Map(result.map((r) => [r.groupBy?.age, r.count?.id]))
+    expect(byAge.get(36)).toBe(2)
+    expect(byAge.get(45)).toBe(1)
+  })
+
+  it('aggregate rejects with BadRequestException when no aggregate fields are given', async () => {
+    await expect(service.aggregate({}, {})).rejects.toBeInstanceOf(BadRequestException)
+  })
+
+  it('query sorts nulls first when SortNulls.NULLS_FIRST is given', async () => {
+    await service.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: null },
+      { name: 'Hedy', age: 45 }
+    ])
+    const rows = await service.query({
+      filter: {},
+      sorting: [{ field: 'age', direction: SortDirection.DESC, nulls: SortNulls.NULLS_FIRST }]
+    })
+    expect(rows.map((r) => r.name)).toEqual(['Grace', 'Hedy', 'Ada'])
+  })
+
   it('rejects tables whose primary key is not a single column with an explicit error', async () => {
     const composite = sqliteTable(
       'composite',
@@ -142,5 +194,36 @@ describe('DrizzleQueryService - CRUD', () => {
     const db = drizzle({ client: new Database(':memory:') })
     const svc = new DrizzleQueryService<{ a: number; b: number }>({ db, table: composite })
     await expect(svc.findById(1)).rejects.toThrow('single primary key column')
+  })
+})
+
+describe('DrizzleQueryService - aggregate group by date', () => {
+  const events = sqliteTable('events', {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    happenedAt: text('happened_at').notNull(),
+    label: text('label').notNull()
+  })
+
+  let service: DrizzleQueryService<{ id: number; happenedAt: string; label: string }>
+
+  beforeEach(() => {
+    const client = new Database(':memory:')
+    client.exec('CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, happened_at TEXT NOT NULL, label TEXT NOT NULL);')
+    service = new DrizzleQueryService<typeof events.$inferSelect>({ db: drizzle({ client }), table: events })
+  })
+
+  it('groups by month of a date column', async () => {
+    await service.createMany([
+      { happenedAt: '2026-01-05', label: 'a' },
+      { happenedAt: '2026-01-20', label: 'b' },
+      { happenedAt: '2026-02-11', label: 'c' }
+    ])
+    const result = await service.aggregate(
+      {},
+      { count: [{ field: 'id', args: {} }], groupBy: [{ field: 'happenedAt', args: { by: GroupBy.MONTH } }] }
+    )
+    const byMonth = new Map(result.map((r) => [r.groupBy?.happenedAt, r.count?.id]))
+    expect(byMonth.get('2026-01')).toBe(2)
+    expect(byMonth.get('2026-02')).toBe(1)
   })
 })
