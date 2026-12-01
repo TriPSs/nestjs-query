@@ -1,7 +1,8 @@
+import { NotFoundException } from '@nestjs/common'
 import { SortDirection } from '@ptc-org/nestjs-query-core'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 import { DrizzleQueryService } from '../src'
 
@@ -44,8 +45,16 @@ describe('DrizzleQueryService - CRUD', () => {
     expect(found).toBeUndefined()
   })
 
-  it('getById rejects when the record is missing', async () => {
-    await expect(service.getById(42)).rejects.toThrow()
+  it('getById rejects with NotFoundException when the record is missing', async () => {
+    await expect(service.getById(42)).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('updateOne rejects with NotFoundException when the record is missing', async () => {
+    await expect(service.updateOne(42, { age: 37 })).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('deleteOne rejects with NotFoundException when the record is missing', async () => {
+    await expect(service.deleteOne(42)).rejects.toBeInstanceOf(NotFoundException)
   })
 
   it('query returns all rows', async () => {
@@ -94,6 +103,16 @@ describe('DrizzleQueryService - CRUD', () => {
     expect(updated.name).toBe('Ada')
   })
 
+  it('updateMany updates by filter and returns the updated count', async () => {
+    await service.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: 45 }
+    ])
+    const result = await service.updateMany({ age: 40 }, { age: { gt: 40 } })
+    expect(result.updatedCount).toBe(1)
+    expect(await service.count({ age: { eq: 40 } })).toBe(1)
+  })
+
   it('deleteOne returns the deleted row', async () => {
     await service.createOne({ name: 'Ada', age: 36 })
     const deleted = await service.deleteOne(1)
@@ -109,5 +128,19 @@ describe('DrizzleQueryService - CRUD', () => {
     const result = await service.deleteMany({ age: { gt: 40 } })
     expect(result.deletedCount).toBe(1)
     expect(await service.count({})).toBe(1)
+  })
+
+  it('rejects tables whose primary key is not a single column with an explicit error', async () => {
+    const composite = sqliteTable(
+      'composite',
+      {
+        a: integer('a'),
+        b: integer('b')
+      },
+      (t) => [primaryKey({ columns: [t.a, t.b] })]
+    )
+    const db = drizzle({ client: new Database(':memory:') })
+    const svc = new DrizzleQueryService<{ a: number; b: number }>({ db, table: composite })
+    await expect(svc.findById(1)).rejects.toThrow('single primary key column')
   })
 })
