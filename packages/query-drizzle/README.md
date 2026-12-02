@@ -22,8 +22,14 @@ your `defineRelations()` schema. Pass the same `relations` object to enable SQL
   `aggregateRelations`: count/sum/avg/min/max with `groupBy`, including date-part grouping).
   `aggregateRelations` requires the `relations` schema (FK-based relations only; junction
   tables and composite foreign keys are rejected explicitly).
-- Not supported yet: relation mutations (`addRelations`/`setRelations`/`removeRelations`);
-  they throw `NotImplementedException`.
+- Supported: relation mutations (`addRelations`, `setRelations`, `setRelation`,
+  `removeRelations`, `removeRelation`) for FK-based relations (one-to-many and
+  belongs-to) and junction-table (many-to-many) relations, declared with
+  `defineRelations()` (junction relations use the `from`/`to` + `.through()` syntax).
+  Relations are verified by primary key (optionally scoped by `relationFilter`) before
+  any write; adding an existing junction row twice never duplicates it.
+- Not supported: `countRelations`/`aggregateRelations` on junction tables, composite
+  foreign keys.
 
 The Postgres test suite (`__tests__/drizzle-query.pg.spec.ts`) reuses the postgres
 service from `examples/docker-compose.yml` (port 5436) and skips automatically when no
