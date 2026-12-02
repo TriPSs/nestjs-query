@@ -122,3 +122,20 @@ green without proving anything on Postgres.
   Postgres for real (reads, writes, aggregates, relations). MySQL remains untested.
 - **API ergonomics** (`relationsKey`/`relations`, no module/`forFeature()`): deliberate POC
   simplification; decide whether to add a `DrizzleModule.forFeature()` before release.
+
+## Future consolidation (before 1.0)
+
+Deliberate simplifications to revisit once the adapter stabilizes, in rough priority order:
+
+1. **rc.5 internals** — `relationInfo` reads private shapes (`relation.through.source[0]._`,
+   `columnType` prefixes for dialect detection). Re-verify on every drizzle rc bump; wrap
+   the reads in one place so drift is a one-file fix.
+2. **Transactions** — `setRelations` runs add-first/remove-after instead of a transaction
+   (see the `shortcut:` comment in `drizzle-query.service.ts`). Wrap when drizzle supports
+   async transactions on all drivers.
+3. **Junction inserts** — two conflict paths (`onConflictDoNothing` vs mysql `ignore`);
+   collapse to one if drizzle unifies the insert API.
+4. **`any` boundary** — replace with a minimal structural interface per dialect (see Risks).
+5. **API ergonomics** — decide on `DrizzleModule.forFeature()` (see Risks).
+6. **Junction counts/aggregates** — `countRelations`/`aggregateRelations` still reject
+   junction tables; add the grouped SQL join when needed.
