@@ -70,10 +70,10 @@ Drizzle 1.0.0-rc.5. It ships as `packages/query-drizzle` (~600 lines of src, ~70
 
 ## Not implemented (by design)
 
-- `addRelations`, `setRelations`, `setRelation`, `removeRelations`, `removeRelation`:
-  Drizzle offers nothing for relation mutation; it requires manual FK/junction-table SQL.
-  This is the biggest remaining chunk (the TypeORM relation service is ~520 lines). Core's
-  NoOp base already rejects these calls.
+- ~~`addRelations`, `setRelations`, `setRelation`, `removeRelations`, `removeRelation`~~
+  — implemented in phase 3 (see the phase table).
+- `countRelations`/`aggregateRelations` on junction tables: still rejected explicitly
+  (the grouped SQL needs the junction join; phase 3 covered mutations only).
 - `updateMany`: part of the `QueryService` contract and exposed by the GraphQL CRUD
   resolver; not implemented in the POC (see audit below).
 - `aggregate` / `aggregateRelations`: SQL `count/sum/avg/min/max` + `groupBy` are
@@ -107,7 +107,7 @@ green without proving anything on Postgres.
 | 1 — POC (done) | CRUD, filters, read relations, SQL COUNT counts, Postgres suite | this branch |
 | 1.5 (done) | Audit fixes: `updateMany`, `NotFoundException` on getById/updateOne/deleteOne, composite-PK guard | small, do before any release |
 | 2 (done) | Aggregates (`aggregate`/`aggregateRelations`) + SortNulls + per-dialect ILIKE; cursor paging needs nothing at service level (core `Paging` is limit/offset, cursors live in query-graphql) | mechanical |
-| 3 | Relation mutations (FK first, then junction tables) | the big one, pure SQL |
+| 3 (done) | Relation mutations (`addRelations`/`setRelations`/`setRelation`/`removeRelations`/`removeRelation`) for FK relations (one-to-many + belongs-to) and junction tables; relation ids verified (with `relationFilter`) before any write; junction adds never duplicate; `getById`/`findById` now apply the `filter` option. No transaction around multi-statement `setRelations`: statements run add-first/remove-after so a crash keeps data, never loses it (drizzle transactions are sync-only on better-sqlite3) | rc.5 junction syntax discovered: `r.many.tags({ from: r.users.id.through(r.usersTags.userId), to: r.tags.id.through(r.usersTags.tagId) })`; the junction columns come back in `relation.through.source/target[0]._` |
 | 4 (done) | e2e example (`examples/drizzle/`, Postgres + docker-compose): todo-item + sub-task (one-to-many FK), 17 tests over GraphQL (CRUD, filters, cursor paging, sorting, aggregates with groupBy, relation reads, relation aggregates, 404). Runs via `yarn isox e2e examples` | copies the typeorm/sequelize patterns; tags (many-to-many) intentionally left out until phase 3 — relation mutations don't exist yet and junction aggregates are rejected, so the example only exposes the 100 %-supported surface. Once phase 3 lands, evolve the example with a `tags` junction relation (read + write) like the typeorm/sequelize examples |
 | 5 | Docs page (`docs/` + `docs/docs.json`), README, publish alpha | |
 

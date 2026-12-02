@@ -12,6 +12,7 @@ import {
   FindRelationOptions,
   GetByIdOptions,
   GroupBy,
+  ModifyRelationOptions,
   NoOpQueryService,
   Query,
   QueryRelationsOptions,
@@ -79,6 +80,20 @@ export interface DrizzleQueryServiceOptions {
   relations?: unknown
 }
 
+/** How relation mutations reach the database, resolved from the `defineRelations()` output. */
+type RelationMutationPlan =
+  | { kind: 'fk'; table: unknown; fkColumn: Column; fkKey: string; targetTable: unknown }
+  | { kind: 'one'; fkColumn: Column; fkKey: string; targetTable: unknown }
+  | {
+      kind: 'junction'
+      table: unknown
+      sourceColumn: Column
+      sourceKey: string
+      targetColumn: Column
+      targetKey: string
+      targetTable: unknown
+    }
+
 function isDefined<T>(value: T | undefined): value is T {
   return value !== undefined
 }
@@ -125,8 +140,16 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return this.pkEntry[0]
   }
 
-  async findById(id: string | number, _opts?: FindByIdOptions<DTO>): Promise<DTO | undefined> {
-    const rows = await this.options.db.select().from(this.options.table).where(eq(this.pk, id))
+  async findById(id: string | number, opts?: FindByIdOptions<DTO>): Promise<DTO | undefined> {
+    const conditions = [eq(this.pk, id)]
+    const filterCondition = this.buildWhere(opts?.filter)
+    if (filterCondition) {
+      conditions.push(filterCondition)
+    }
+    const rows = await this.options.db
+      .select()
+      .from(this.options.table)
+      .where(and(...conditions))
     return (rows[0] as DTO) ?? undefined
   }
 
@@ -235,6 +258,260 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
     const rows = await qb.returning()
     return { deletedCount: rows.length }
+  }
+
+  async addRelations<Relation>(
+    relationName: string,
+    id: string | number,
+    relationIds: (string | number)[],
+    opts?: ModifyRelationOptions<DTO, Relation>
+  ): Promise<DTO> {
+    const dto = await this.getById(id, opts)
+    const plan = this.mutationPlan(relationName, 'addRelations')
+    await this.assertRelationsExist(plan, relationName, relationIds, opts?.relationFilter, 'add to')
+    if (plan.kind === 'junction') {
+      await this.insertJunctionRows(plan, id, relationIds)
+    } else if (plan.kind === 'one') {
+      this.assertSingleRelationId(relationIds, 'addRelations')
+      await this.options.db
+        .update(this.options.table)
+        .set({ [plan.fkKey]: relationIds[0] })
+        .where(eq(this.pk, id))
+    } else {
+      await this.options.db
+        .update(plan.table)
+        .set({ [plan.fkKey]: id })
+        .where(inArray(this.tablePk(plan.table), relationIds as never))
+    }
+    return dto
+  }
+
+  async setRelations<Relation>(
+    relationName: string,
+    id: string | number,
+    relationIds: (string | number)[],
+    opts?: ModifyRelationOptions<DTO, Relation>
+  ): Promise<DTO> {
+    const dto = await this.getById(id, opts)
+    const plan = this.mutationPlan(relationName, 'setRelations')
+    if (relationIds.length) {
+      await this.assertRelationsExist(plan, relationName, relationIds, opts?.relationFilter, 'set on')
+    }
+    if (plan.kind === 'junction') {
+      // add first, remove after: a crash between the statements keeps relations, never loses them
+      await this.insertJunctionRows(plan, id, relationIds)
+      const conditions = [eq(plan.sourceColumn, id as never)]
+      if (relationIds.length) {
+        conditions.push(notInArray(plan.targetColumn, [...new Set(relationIds)] as never))
+      }
+      await this.options.db.delete(plan.table).where(and(...conditions))
+    } else if (plan.kind === 'one') {
+      this.assertSingleRelationId(relationIds, 'setRelations')
+      await this.options.db
+        .update(this.options.table)
+        .set({ [plan.fkKey]: relationIds.length ? relationIds[0] : null })
+        .where(eq(this.pk, id))
+    } else {
+      if (relationIds.length) {
+        await this.options.db
+          .update(plan.table)
+          .set({ [plan.fkKey]: id })
+          .where(inArray(this.tablePk(plan.table), relationIds as never))
+      }
+      const conditions = [eq(plan.fkColumn, id as never)]
+      if (relationIds.length) {
+        conditions.push(notInArray(this.tablePk(plan.table), [...new Set(relationIds)] as never))
+      }
+      await this.options.db
+        .update(plan.table)
+        .set({ [plan.fkKey]: null })
+        .where(and(...conditions))
+    }
+    return dto
+  }
+
+  async setRelation<Relation>(
+    relationName: string,
+    id: string | number,
+    relationId: string | number,
+    opts?: ModifyRelationOptions<DTO, Relation>
+  ): Promise<DTO> {
+    const dto = await this.getById(id, opts)
+    const plan = this.mutationPlan(relationName, 'setRelation')
+    await this.assertRelationsExist(plan, relationName, [relationId], opts?.relationFilter, 'set on')
+    if (plan.kind === 'junction') {
+      await this.insertJunctionRows(plan, id, [relationId])
+      await this.options.db
+        .delete(plan.table)
+        .where(and(eq(plan.sourceColumn, id as never), ne(plan.targetColumn, relationId as never)))
+    } else if (plan.kind === 'one') {
+      await this.options.db
+        .update(this.options.table)
+        .set({ [plan.fkKey]: relationId })
+        .where(eq(this.pk, id))
+    } else {
+      await this.options.db
+        .update(plan.table)
+        .set({ [plan.fkKey]: id })
+        .where(eq(this.tablePk(plan.table), relationId as never))
+    }
+    return dto
+  }
+
+  async removeRelations<Relation>(
+    relationName: string,
+    id: string | number,
+    relationIds: (string | number)[],
+    opts?: ModifyRelationOptions<DTO, Relation>
+  ): Promise<DTO> {
+    const dto = await this.getById(id, opts)
+    const plan = this.mutationPlan(relationName, 'removeRelations')
+    await this.assertRelationsExist(plan, relationName, relationIds, opts?.relationFilter, 'remove from')
+    if (plan.kind === 'junction') {
+      await this.options.db
+        .delete(plan.table)
+        .where(and(eq(plan.sourceColumn, id as never), inArray(plan.targetColumn, [...new Set(relationIds)] as never)))
+    } else if (plan.kind === 'one') {
+      await this.options.db
+        .update(this.options.table)
+        .set({ [plan.fkKey]: null })
+        .where(eq(this.pk, id))
+    } else {
+      await this.options.db
+        .update(plan.table)
+        .set({ [plan.fkKey]: null })
+        .where(inArray(this.tablePk(plan.table), relationIds as never))
+    }
+    return dto
+  }
+
+  async removeRelation<Relation>(
+    relationName: string,
+    id: string | number,
+    relationId: string | number,
+    opts?: ModifyRelationOptions<DTO, Relation>
+  ): Promise<DTO> {
+    return this.removeRelations(relationName, id, [relationId], opts)
+  }
+
+  /** Resolves how mutations reach the database for a relation, from the `defineRelations()` output. */
+  private mutationPlan(relationName: string, method: string): RelationMutationPlan {
+    const relation = this.relationInfo(relationName) as {
+      relationType: string
+      sourceColumns: Column[]
+      targetColumns: Column[]
+      targetTable: unknown
+      through?: { source?: { _?: { column?: Column } }[]; target?: { _?: { column?: Column } }[] }
+      throughTable?: unknown
+    }
+    if (!relation) {
+      throw new Error('The relations schema is required: pass the defineRelations() output to the service')
+    }
+    if (relation.through || relation.throughTable) {
+      const sourceColumn = relation.through?.source?.[0]?._?.column
+      const targetColumn = relation.through?.target?.[0]?._?.column
+      if (!relation.throughTable || !sourceColumn || !targetColumn) {
+        throw new Error(`${method} could not resolve the junction table columns of the relation`)
+      }
+      return {
+        kind: 'junction',
+        table: relation.throughTable,
+        sourceColumn,
+        sourceKey: this.columnKey(relation.throughTable, sourceColumn),
+        targetColumn,
+        targetKey: this.columnKey(relation.throughTable, targetColumn),
+        targetTable: relation.targetTable
+      }
+    }
+    if (relation.relationType === 'many') {
+      if (relation.targetColumns.length !== 1) {
+        throw new Error(`${method} does not support composite foreign keys yet`)
+      }
+      return {
+        kind: 'fk',
+        table: relation.targetTable,
+        fkColumn: relation.targetColumns[0],
+        fkKey: this.columnKey(relation.targetTable, relation.targetColumns[0]),
+        targetTable: relation.targetTable
+      }
+    }
+    if (relation.sourceColumns.length !== 1) {
+      throw new Error(`${method} does not support composite foreign keys yet`)
+    }
+    // belongs-to: the foreign key lives on the own table
+    return {
+      kind: 'one',
+      fkColumn: relation.sourceColumns[0],
+      fkKey: this.columnKey(this.options.table, relation.sourceColumns[0]),
+      targetTable: relation.targetTable
+    }
+  }
+
+  /** The property key of a column on its table (`set()`/`values()` are keyed by property name). */
+  private columnKey(table: unknown, column: Column): string {
+    const entry = Object.entries(getTableColumns(table as never) as Columns).find(([, candidate]) => candidate === column)
+    if (!entry) {
+      throw new Error('Unable to find the relation column on its table')
+    }
+    return entry[0]
+  }
+
+  /** The single primary-key column of a table, or a clear error. */
+  private tablePk(table: unknown): Column {
+    const pks = Object.values(getTableColumns(table as never) as Columns).filter((column) => column.primary)
+    if (pks.length !== 1) {
+      throw new Error('Composite primary keys are not supported')
+    }
+    return pks[0]
+  }
+
+  /** Verifies every relation id exists on the related table, scoped by the optional relation filter. */
+  private async assertRelationsExist(
+    plan: RelationMutationPlan,
+    relationName: string,
+    relationIds: (string | number)[],
+    relationFilter: Filter<any> | undefined,
+    verb: string
+  ): Promise<void> {
+    const uniqueIds = [...new Set(relationIds)]
+    const targetColumns = getTableColumns(plan.targetTable as never) as Columns
+    const conditions = [inArray(this.tablePk(plan.targetTable), uniqueIds as never)]
+    const filterCondition = this.buildWhere(relationFilter, targetColumns)
+    if (filterCondition) {
+      conditions.push(filterCondition)
+    }
+    const rows = await this.options.db
+      .select()
+      .from(plan.targetTable)
+      .where(and(...conditions))
+    if (rows.length !== uniqueIds.length) {
+      throw new Error(`Unable to find all ${relationName} to ${verb} ${this.options.relationsKey}`)
+    }
+  }
+
+  /** Inserts only the junction rows that do not exist yet, so adding twice never duplicates. */
+  private async insertJunctionRows(
+    plan: Extract<RelationMutationPlan, { kind: 'junction' }>,
+    id: string | number,
+    relationIds: (string | number)[]
+  ): Promise<void> {
+    const existing = (await this.options.db
+      .select({ value: plan.targetColumn })
+      .from(plan.table)
+      .where(eq(plan.sourceColumn, id as never))) as { value: unknown }[]
+    const existingIds = new Set(existing.map((row) => row.value))
+    const missing = [...new Set(relationIds)].filter((relationId) => !existingIds.has(relationId))
+    if (missing.length) {
+      await this.options.db
+        .insert(plan.table)
+        .values(missing.map((relationId) => ({ [plan.sourceKey]: id, [plan.targetKey]: relationId })))
+    }
+  }
+
+  private assertSingleRelationId(relationIds: (string | number)[], method: string): void {
+    if (relationIds.length > 1) {
+      throw new Error(`${method} accepts a single relation id on a one relation`)
+    }
   }
 
   async findRelation<Relation extends object>(
