@@ -108,7 +108,7 @@ green without proving anything on Postgres.
 | 1.5 (done) | Audit fixes: `updateMany`, `NotFoundException` on getById/updateOne/deleteOne, composite-PK guard | small, do before any release |
 | 2 (done) | Aggregates (`aggregate`/`aggregateRelations`) + SortNulls + per-dialect ILIKE; cursor paging needs nothing at service level (core `Paging` is limit/offset, cursors live in query-graphql) | mechanical |
 | 3 | Relation mutations (FK first, then junction tables) | the big one, pure SQL |
-| 4 | e2e example (`examples/drizzle/`, Postgres + docker-compose) | copies existing patterns |
+| 4 (done) | e2e example (`examples/drizzle/`, Postgres + docker-compose): todo-item + sub-task (one-to-many FK), 17 tests over GraphQL (CRUD, filters, cursor paging, sorting, aggregates with groupBy, relation reads, relation aggregates, 404). Runs via `yarn isox e2e examples` | copies the typeorm/sequelize patterns; tags (many-to-many) intentionally left out until phase 3 — relation mutations don't exist yet and junction aggregates are rejected, so the example only exposes the 100 %-supported surface. Once phase 3 lands, evolve the example with a `tags` junction relation (read + write) like the typeorm/sequelize examples |
 | 5 | Docs page (`docs/` + `docs/docs.json`), README, publish alpha | |
 
 ## Risks
@@ -118,7 +118,7 @@ green without proving anything on Postgres.
   blast radius small; the POC pins rc.5 to make drift visible.
 - **`any` boundary**: the db handle is intentionally loose. Fine for the POC; if the
   package grows, consider a minimal structural interface per dialect instead.
-- **Dialect coverage**: tests run on SQLite only. Postgres should work unchanged
-  (the builders are dialect-agnostic) but is unproven until phase 4.
+- **Dialect coverage**: unit tests run on SQLite only; the e2e example (phase 4) proves
+  Postgres for real (reads, writes, aggregates, relations). MySQL remains untested.
 - **API ergonomics** (`relationsKey`/`relations`, no module/`forFeature()`): deliberate POC
   simplification; decide whether to add a `DrizzleModule.forFeature()` before release.
