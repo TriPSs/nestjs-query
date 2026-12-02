@@ -27,7 +27,8 @@ your `defineRelations()` schema. Pass the same `relations` object to enable SQL
   belongs-to) and junction-table (many-to-many) relations, declared with
   `defineRelations()` (junction relations use the `from`/`to` + `.through()` syntax).
   Relations are verified by primary key (optionally scoped by `relationFilter`) before
-  any write; adding an existing junction row twice never duplicates it.
+  any write; junction inserts ignore existing pairs, which requires a unique constraint
+  on the junction pair (a composite primary key — the standard junction table shape).
 - Not supported: `countRelations`/`aggregateRelations` on junction tables, composite
   foreign keys.
 
