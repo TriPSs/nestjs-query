@@ -1,0 +1,59 @@
+---
+title: Getting Started
+---
+
+The `@ptc-org/nestjs-query-drizzle` package provides an implementation of `@ptc-org/nestjs-query-core` [QueryService](../../concepts/services) for [Drizzle ORM](https://orm.drizzle.team/).
+
+Drizzle is schema-first: you declare your tables and relations with `drizzle-orm` and the adapter works on top of them. It supports SQLite, Postgres and MySQL.
+
+## Installation
+
+[Installation Docs](../../introduction/install#ptc-orgnestjs-query-drizzle)
+
+## Usage
+
+Create the drizzle instance with the `relations` schema (RQB v2) and pass it to the service together with the table and its key in the schema:
+
+```ts
+import { defineRelations } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { DrizzleQueryService } from '@ptc-org/nestjs-query-drizzle'
+import { todoItems, subTasks } from './tables'
+
+const relations = defineRelations({ todoItems, subTasks }, (r) => ({
+  todoItems: { subTasks: r.many.subTasks() },
+  subTasks: { todoItem: r.one.todoItems({ from: r.subTasks.todoItemId, to: r.todoItems.id }) }
+}))
+
+const service = new DrizzleQueryService({
+  db: drizzle({ client, relations }),
+  table: todoItems,
+  relationsKey: 'todoItems',
+  relations
+})
+```
+
+- `db`: the instance from `drizzle()` (or `@nestjs/drizzle` via `@InjectDrizzle()`). Build it with the object form — `drizzle({ client, relations })` — the positional form silently breaks in drizzle rc versions.
+- `table`: the drizzle table object. The primary key is auto-detected (single-column keys).
+- `relationsKey`: the key of the table in the schema, required for relation reads and mutations.
+- `relations`: the `defineRelations()` output, required for relation mutations, `countRelations` and `aggregateRelations`.
+
+Many-to-many relations are declared with the `through` syntax and a junction table with a composite primary key:
+
+```ts
+const relations = defineRelations({ users, tags, usersTags }, (r) => ({
+  users: { tags: r.many.tags({ from: r.users.id.through(r.usersTags.userId), to: r.tags.id.through(r.usersTags.tagId) }) },
+  tags: { users: r.many.users({ from: r.tags.id.through(r.usersTags.tagId), to: r.users.id.through(r.usersTags.userId) }) }
+}))
+```
+
+## Supported
+
+- CRUD, filters (including case-insensitive `iLike` on Postgres), sorting with `SortNulls`, offset paging
+- Read relations, `countRelations`, `aggregateRelations` (count/sum/avg/min/max with `groupBy`, including date-part grouping) and relation mutations (`addRelations`, `setRelations`, `setRelation`, `removeRelations`, `removeRelation`) for one-to-many, belongs-to and junction-table relations
+- Relation ids are verified before any write, and junction inserts ignore existing pairs (the junction table needs a unique constraint on the pair — a composite primary key, the standard shape)
+
+## Not supported
+
+- `countRelations`/`aggregateRelations` on junction tables
+- Composite primary keys and composite foreign keys (rejected explicitly)

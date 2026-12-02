@@ -2,6 +2,11 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type Tag {
+  id: ID!
+  name: String!
+}
+
 type TodoItem {
   id: ID!
   title: String!
@@ -14,6 +19,10 @@ type TodoItem {
     """Filter to find records to aggregate on"""
     filter: SubTaskAggregateFilter
   ): [TodoItemSubTasksAggregateResponse!]!
+  tagsAggregate(
+    """Filter to find records to aggregate on"""
+    filter: TagAggregateFilter
+  ): [TodoItemTagsAggregateResponse!]!
   subTasks(
     """Limit or page results."""
     paging: CursorPaging! = {first: 10}
@@ -24,6 +33,16 @@ type TodoItem {
     """Specify to sort results."""
     sorting: [SubTaskSort!]! = []
   ): TodoItemSubTasksConnection!
+  tags(
+    """Limit or page results."""
+    paging: CursorPaging! = {first: 10}
+
+    """Specify to filter the records returned."""
+    filter: TagFilter! = {}
+
+    """Specify to sort results."""
+    sorting: [TagSort!]! = []
+  ): TodoItemTagsConnection!
 }
 
 """
@@ -135,6 +154,13 @@ input SubTaskAggregateFilterTodoItemAggregateFilter {
   updated: DateFieldComparison
 }
 
+input TagAggregateFilter {
+  and: [TagAggregateFilter!]
+  or: [TagAggregateFilter!]
+  id: IDFilterComparison
+  name: StringFieldComparison
+}
+
 input CursorPaging {
   """Paginate before opaque cursor"""
   before: ConnectionCursor
@@ -203,6 +229,24 @@ enum SortDirection {
 enum SortNulls {
   NULLS_FIRST
   NULLS_LAST
+}
+
+input TagFilter {
+  and: [TagFilter!]
+  or: [TagFilter!]
+  id: IDFilterComparison
+  name: StringFieldComparison
+}
+
+input TagSort {
+  field: TagSortFields!
+  direction: SortDirection!
+  nulls: SortNulls
+}
+
+enum TagSortFields {
+  id
+  name
 }
 
 type SubTask {
@@ -360,12 +404,65 @@ type TodoItemConnection {
   totalCount: Int!
 }
 
+type TagEdge {
+  """The node containing the Tag"""
+  node: Tag!
+
+  """Cursor for this node."""
+  cursor: ConnectionCursor!
+}
+
+type TodoItemTagsConnection {
+  """Paging information"""
+  pageInfo: PageInfo!
+
+  """Array of edges."""
+  edges: [TagEdge!]!
+}
+
 type TodoItemSubTasksConnection {
   """Paging information"""
   pageInfo: PageInfo!
 
   """Array of edges."""
   edges: [SubTaskEdge!]!
+}
+
+type TodoItemTagsAggregateGroupBy {
+  id: ID
+  name: String
+}
+
+type TodoItemTagsCountAggregate {
+  id: Int
+  name: Int
+}
+
+type TodoItemTagsSumAggregate {
+  id: Float
+}
+
+type TodoItemTagsAvgAggregate {
+  id: Float
+}
+
+type TodoItemTagsMinAggregate {
+  id: ID
+  name: String
+}
+
+type TodoItemTagsMaxAggregate {
+  id: ID
+  name: String
+}
+
+type TodoItemTagsAggregateResponse {
+  groupBy: TodoItemTagsAggregateGroupBy
+  count: TodoItemTagsCountAggregate
+  sum: TodoItemTagsSumAggregate
+  avg: TodoItemTagsAvgAggregate
+  min: TodoItemTagsMinAggregate
+  max: TodoItemTagsMaxAggregate
 }
 
 type TodoItemSubTasksAggregateGroupBy {
@@ -470,7 +567,15 @@ input TodoItemAggregateFilter {
   priority: NumberFieldComparison
   created: DateFieldComparison
   updated: DateFieldComparison
+  tags: TodoItemAggregateFilterTagAggregateFilter
   subTasks: TodoItemAggregateFilterSubTaskAggregateFilter
+}
+
+input TodoItemAggregateFilterTagAggregateFilter {
+  and: [TodoItemAggregateFilterTagAggregateFilter!]
+  or: [TodoItemAggregateFilterTagAggregateFilter!]
+  id: IDFilterComparison
+  name: StringFieldComparison
 }
 
 input TodoItemAggregateFilterSubTaskAggregateFilter {
@@ -495,7 +600,15 @@ input TodoItemFilter {
   priority: NumberFieldComparison
   created: DateFieldComparison
   updated: DateFieldComparison
+  tags: TodoItemFilterTagFilter
   subTasks: TodoItemFilterSubTaskFilter
+}
+
+input TodoItemFilterTagFilter {
+  and: [TodoItemFilterTagFilter!]
+  or: [TodoItemFilterTagFilter!]
+  id: IDFilterComparison
+  name: StringFieldComparison
 }
 
 input TodoItemFilterSubTaskFilter {
@@ -533,6 +646,15 @@ type Mutation {
   updateManySubTasks(input: UpdateManySubTasksInput!): UpdateManyResponse!
   deleteOneSubTask(input: DeleteOneSubTaskInput!): SubTaskDeleteResponse!
   deleteManySubTasks(input: DeleteManySubTasksInput!): DeleteManyResponse!
+
+  """Adds the provided relations without removing existing relations."""
+  addTagsToTodoItem(input: AddTagsToTodoItemInput!): TodoItem!
+
+  """
+  Replaces all existing relations with the provided relations. An empty list removes all relations.
+  """
+  setTagsOnTodoItem(input: SetTagsOnTodoItemInput!): TodoItem!
+  removeTagsFromTodoItem(input: RemoveTagsFromTodoItemInput!): TodoItem!
   createOneTodoItem(input: CreateOneTodoItemInput!): TodoItem!
   createManyTodoItems(input: CreateManyTodoItemsInput!): [TodoItem!]!
   updateOneTodoItem(input: UpdateOneTodoItemInput!): TodoItem!
@@ -610,6 +732,30 @@ input SubTaskDeleteFilter {
   todoItemId: NumberFieldComparison
   created: DateFieldComparison
   updated: DateFieldComparison
+}
+
+input AddTagsToTodoItemInput {
+  """The id of the record."""
+  id: ID!
+
+  """The ids of the relations."""
+  relationIds: [ID!]!
+}
+
+input SetTagsOnTodoItemInput {
+  """The id of the record."""
+  id: ID!
+
+  """The ids of the relations."""
+  relationIds: [ID!]!
+}
+
+input RemoveTagsFromTodoItemInput {
+  """The id of the record."""
+  id: ID!
+
+  """The ids of the relations."""
+  relationIds: [ID!]!
 }
 
 input CreateOneTodoItemInput {

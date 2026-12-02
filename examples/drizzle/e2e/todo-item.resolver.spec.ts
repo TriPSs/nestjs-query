@@ -5,6 +5,7 @@ import request from 'supertest'
 
 import { AppModule } from '../src/app.module'
 import { SubTaskDTO } from '../src/sub-task/dto/sub-task.dto'
+import { TagDTO } from '../src/tag/dto/tag.dto'
 import { TodoItemDTO } from '../src/todo-item/dto/todo-item.dto'
 import { refresh, truncate } from './fixtures'
 import {
@@ -280,6 +281,26 @@ describe('TodoItemResolver (drizzle - e2e)', () => {
         .then(({ body }) => {
           expect(body.data.todoItem.subTasksAggregate).toEqual([{ count: { id: 3, title: 3, todoItemId: 3 } }])
         }))
+
+    it(`should return the tags of a todo item through the junction table`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `{
+            todoItem(id: 1) {
+              tags(sorting: [{ field: id, direction: ASC }]) {
+                edges { node { id name } }
+              }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TagDTO> = body.data.todoItem.tags
+          expect(edges.map((e) => e.node.name)).toEqual(['Home', 'Urgent'])
+        }))
   })
 
   describe('create', () => {
@@ -415,6 +436,92 @@ describe('TodoItemResolver (drizzle - e2e)', () => {
         .expect(200)
         .then(({ body }) => {
           expect(body.data.deleteManyTodoItems.deletedCount).toBe(3)
+        }))
+  })
+
+  describe('tags (junction mutations)', () => {
+    it(`should add tags to a todo item`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `mutation {
+            addTagsToTodoItem(input: { id: 3, relationIds: [1, 2] }) {
+              id
+              tags(sorting: [{ field: id, direction: ASC }]) {
+                edges { node { name } }
+              }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TagDTO> = body.data.addTagsToTodoItem.tags
+          expect(edges.map((e) => e.node.name)).toEqual(['Home', 'Urgent'])
+        }))
+
+    it(`should ignore already attached tags on add`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `mutation {
+            addTagsToTodoItem(input: { id: 1, relationIds: [1] }) {
+              id
+              tags(sorting: [{ field: id, direction: ASC }]) {
+                edges { node { name } }
+              }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TagDTO> = body.data.addTagsToTodoItem.tags
+          expect(edges.map((e) => e.node.name)).toEqual(['Home', 'Urgent'])
+        }))
+
+    it(`should replace the tags of a todo item on set`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `mutation {
+            setTagsOnTodoItem(input: { id: 2, relationIds: [1] }) {
+              id
+              tags(sorting: [{ field: id, direction: ASC }]) {
+                edges { node { name } }
+              }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TagDTO> = body.data.setTagsOnTodoItem.tags
+          expect(edges.map((e) => e.node.name)).toEqual(['Home'])
+        }))
+
+    it(`should remove tags from a todo item`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `mutation {
+            removeTagsFromTodoItem(input: { id: 1, relationIds: [2] }) {
+              id
+              tags(sorting: [{ field: id, direction: ASC }]) {
+                edges { node { name } }
+              }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TagDTO> = body.data.removeTagsFromTodoItem.tags
+          expect(edges.map((e) => e.node.name)).toEqual(['Home'])
         }))
   })
 })

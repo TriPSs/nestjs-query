@@ -30,11 +30,20 @@ const createTables = async (): Promise<void> => {
       created TIMESTAMP NOT NULL DEFAULT NOW(),
       updated TIMESTAMP NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS tags (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(50) NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS todo_items_tags (
+      todo_item_id INTEGER NOT NULL REFERENCES todo_items(id),
+      tag_id INTEGER NOT NULL REFERENCES tags(id),
+      PRIMARY KEY (todo_item_id, tag_id)
+    );
   `)
 }
 
 export const truncate = async (): Promise<void> => {
-  await getPool().query('TRUNCATE sub_tasks, todo_items RESTART IDENTITY CASCADE')
+  await getPool().query('TRUNCATE todo_items_tags, sub_tasks, tags, todo_items RESTART IDENTITY CASCADE')
 }
 
 export const refresh = async (): Promise<void> => {
@@ -56,6 +65,10 @@ export const refresh = async (): Promise<void> => {
       SELECT title || ' - Sub Task 2', FALSE, id FROM todo_items;
     INSERT INTO sub_tasks (title, completed, todo_item_id)
       SELECT title || ' - Sub Task 3', FALSE, id FROM todo_items;
+  `)
+  await getPool().query(`
+    INSERT INTO tags (name) VALUES ('Home'), ('Urgent'), ('Work');
+    INSERT INTO todo_items_tags (todo_item_id, tag_id) VALUES (1, 1), (1, 2), (2, 3);
   `)
 }
 
