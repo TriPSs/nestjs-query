@@ -139,3 +139,6 @@ Deliberate simplifications to revisit once the adapter stabilizes, in rough prio
 5. **API ergonomics** — decide on `DrizzleModule.forFeature()` (see Risks).
 6. **Junction counts/aggregates** — `countRelations`/`aggregateRelations` still reject
    junction tables; add the grouped SQL join when needed.
+7. **MySQL write path** — `createOne`/`createMany`/`updateOne`/`updateMany`/`deleteOne`/
+   `deleteMany` use drizzle `.returning()`, which does not exist on the mysql builder:
+   the adapter is SQLite + Postgres only today (MySQL is untested end to end).
