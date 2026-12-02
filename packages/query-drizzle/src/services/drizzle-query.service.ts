@@ -238,7 +238,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (where) {
       qb = qb.where(where)
     }
-    const rows = await qb.returning()
+    const rows = await qb.returning({ id: this.pk })
     return { updatedCount: rows.length }
   }
 
@@ -256,7 +256,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (where) {
       qb = qb.where(where)
     }
-    const rows = await qb.returning()
+    const rows = await qb.returning({ id: this.pk })
     return { deletedCount: rows.length }
   }
 
