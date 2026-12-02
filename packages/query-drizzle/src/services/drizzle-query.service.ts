@@ -272,11 +272,13 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (plan.kind === 'junction') {
       await this.insertJunctionRows(plan, id, relationIds)
     } else if (plan.kind === 'one') {
-      this.assertSingleRelationId(relationIds, 'addRelations')
-      await this.options.db
-        .update(this.options.table)
-        .set({ [plan.fkKey]: relationIds[0] })
-        .where(eq(this.pk, id))
+      if (relationIds.length) {
+        this.assertSingleRelationId(relationIds, 'addRelations')
+        await this.options.db
+          .update(this.options.table)
+          .set({ [plan.fkKey]: relationIds[0] })
+          .where(eq(this.pk, id))
+      }
     } else {
       await this.options.db
         .update(plan.table)
@@ -298,7 +300,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       await this.assertRelationsExist(plan, relationName, relationIds, opts?.relationFilter, 'set on')
     }
     if (plan.kind === 'junction') {
-      // add first, remove after: a crash between the statements keeps relations, never loses them
+      // shortcut: no transaction — drizzle transactions are sync-only on better-sqlite3, so statements
+      // run add-first/remove-after: a crash keeps relations, never loses them. Upgrade if drizzle unifies async tx.
       await this.insertJunctionRows(plan, id, relationIds)
       const conditions = [eq(plan.sourceColumn, id as never)]
       if (relationIds.length) {
@@ -372,10 +375,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         .delete(plan.table)
         .where(and(eq(plan.sourceColumn, id as never), inArray(plan.targetColumn, [...new Set(relationIds)] as never)))
     } else if (plan.kind === 'one') {
-      await this.options.db
-        .update(this.options.table)
-        .set({ [plan.fkKey]: null })
-        .where(eq(this.pk, id))
+      if (relationIds.length) {
+        await this.options.db
+          .update(this.options.table)
+          .set({ [plan.fkKey]: null })
+          .where(eq(this.pk, id))
+      }
     } else {
       await this.options.db
         .update(plan.table)
@@ -410,6 +415,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (relation.through || relation.throughTable) {
       const sourceColumn = relation.through?.source?.[0]?._?.column
       const targetColumn = relation.through?.target?.[0]?._?.column
+      if (relation.through?.source?.length !== 1 || relation.through?.target?.length !== 1) {
+        throw new Error(`${method} does not support composite junction keys yet`)
+      }
       if (!relation.throughTable || !sourceColumn || !targetColumn) {
         throw new Error(`${method} could not resolve the junction table columns of the relation`)
       }
@@ -489,23 +497,22 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
   }
 
-  /** Inserts only the junction rows that do not exist yet, so adding twice never duplicates. */
+  /** Inserts the junction rows, ignoring pairs that already exist (safe under concurrency). */
   private async insertJunctionRows(
     plan: Extract<RelationMutationPlan, { kind: 'junction' }>,
     id: string | number,
     relationIds: (string | number)[]
   ): Promise<void> {
-    const existing = (await this.options.db
-      .select({ value: plan.targetColumn })
-      .from(plan.table)
-      .where(eq(plan.sourceColumn, id as never))) as { value: unknown }[]
-    const existingIds = new Set(existing.map((row) => row.value))
-    const missing = [...new Set(relationIds)].filter((relationId) => !existingIds.has(relationId))
-    if (missing.length) {
-      await this.options.db
-        .insert(plan.table)
-        .values(missing.map((relationId) => ({ [plan.sourceKey]: id, [plan.targetKey]: relationId })))
+    const uniqueIds = [...new Set(relationIds)]
+    if (!uniqueIds.length) {
+      return
     }
+    const values = uniqueIds.map((relationId) => ({ [plan.sourceKey]: id, [plan.targetKey]: relationId }))
+    if (this.dialect === 'mysql') {
+      await this.options.db.insert(plan.table).values(values).ignore()
+      return
+    }
+    await this.options.db.insert(plan.table).values(values).onConflictDoNothing()
   }
 
   private assertSingleRelationId(relationIds: (string | number)[], method: string): void {

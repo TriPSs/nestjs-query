@@ -206,6 +206,7 @@ describe('DrizzleQueryService - relation mutations', () => {
   let usersService: DrizzleQueryService<{ id: number; name: string }>
   let todosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
   let tagsService: DrizzleQueryService<{ id: number; name: string }>
+  let db: unknown
 
   const findUser = async (title: string): Promise<{ id: number; name: string } | undefined> => {
     const [user] = await usersService.query({ filter: { name: { eq: title } } })
@@ -228,7 +229,7 @@ describe('DrizzleQueryService - relation mutations', () => {
       CREATE TABLE tags (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
       CREATE TABLE users_tags (user_id INTEGER NOT NULL REFERENCES users(id), tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY (user_id, tag_id));
     `)
-    const db = drizzle({ client, relations: allRelations })
+    db = drizzle({ client, relations: allRelations })
     usersService = new DrizzleQueryService<{ id: number; name: string }>({
       db,
       table: users,
@@ -357,6 +358,24 @@ describe('DrizzleQueryService - relation mutations', () => {
       const user = await todosService.findRelation(UserDto, 'user', adaTodo)
       expect(user).toBeUndefined()
     })
+
+    it('addRelations with an empty array keeps the relation', async () => {
+      const [adaTodo] = await todosService.query({ filter: { title: { eq: 'Ada - one' } } })
+
+      await todosService.addRelations('user', adaTodo.id, [])
+
+      const user = await todosService.findRelation(UserDto, 'user', adaTodo)
+      expect(user?.name).toBe('Ada')
+    })
+
+    it('removeRelations with an empty array keeps the relation', async () => {
+      const [adaTodo] = await todosService.query({ filter: { title: { eq: 'Ada - one' } } })
+
+      await todosService.removeRelations('user', adaTodo.id, [])
+
+      const user = await todosService.findRelation(UserDto, 'user', adaTodo)
+      expect(user?.name).toBe('Ada')
+    })
   })
 
   describe('many-to-many (junction table)', () => {
@@ -407,6 +426,31 @@ describe('DrizzleQueryService - relation mutations', () => {
       await usersService.removeRelations('tags', ada!.id, [1])
 
       expect(await tagNamesOf(ada!)).toEqual(['blue'])
+    })
+
+    it('rejects composite junction keys', async () => {
+      const compositeRelations = defineRelations({ users, todoItems, tags, usersTags }, (r) => ({
+        users: {
+          tags: r.many.tags({
+            from: [r.users.id.through(r.usersTags.userId)],
+            to: [r.tags.id.through(r.usersTags.tagId), r.tags.id.through(r.usersTags.tagId)]
+          })
+        },
+        tags: {
+          users: r.many.users({
+            from: [r.tags.id.through(r.usersTags.tagId)],
+            to: [r.users.id.through(r.usersTags.userId), r.users.id.through(r.usersTags.userId)]
+          })
+        }
+      }))
+      const service = new DrizzleQueryService<{ id: number; name: string }>({
+        db,
+        table: users,
+        relationsKey: 'users',
+        relations: compositeRelations
+      })
+
+      await expect(service.addRelations('tags', 1, [1])).rejects.toThrow(/composite/)
     })
   })
 
