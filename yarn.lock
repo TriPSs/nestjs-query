@@ -8225,9 +8225,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mongodb@npm:~7.7":
-  version: 7.7.0
-  resolution: "mongodb@npm:7.7.0"
+"mongodb@npm:~7.8":
+  version: 7.8.0
+  resolution: "mongodb@npm:7.8.0"
   dependencies:
     "@mongodb-js/saslprep": "npm:^1.5.0"
     bson: "npm:^7.3.2"
@@ -8255,22 +8255,22 @@ __metadata:
       optional: true
     socks:
       optional: true
-  checksum: 10/3c46927a2225d02b10da6aaa3860d1df7fe9e7b6284d8941fbe5ee9d2adbbe61b4e5e28a68f441040d553d1c33bd52fe068c8b8f614fed75938d7d0eece08413
+  checksum: 10/adf0577d07a0dfc588a2103010ddbbdee840df5b2f6866890825005540f500224a4a7ea2f793879c66288997dceb64b2f2be68ee3c0ea664da29593711e47359
   languageName: node
   linkType: hard
 
-"mongoose@npm:9.11.4":
-  version: 9.11.4
-  resolution: "mongoose@npm:9.11.4"
+"mongoose@npm:9.12.2":
+  version: 9.12.2
+  resolution: "mongoose@npm:9.12.2"
   dependencies:
     "@standard-schema/spec": "npm:^1.1.0"
     kareem: "npm:3.4.1"
-    mongodb: "npm:~7.7"
+    mongodb: "npm:~7.8"
     mpath: "npm:0.9.0"
     mquery: "npm:6.0.1"
     ms: "npm:2.1.3"
-    sift: "npm:17.1.3"
-  checksum: 10/88264f2a54dfe9c4bcca0e3ec3237fc5abb5feaf9b7acf5f9bdac547eac1782de6dbcd869b2f91d267128466a31a05559d7a9969c6e183f98b751f73534864f8
+    sift: "npm:17.1.4"
+  checksum: 10/ee06085a28bec014c03a13c8b533c8a1411a1010dc23b86eb83f8909c0bc50e556816c2451aca6eb0f825a57590fc791875c971a6a50c18d5c208c8f53707104
   languageName: node
   linkType: hard
 
@@ -8474,7 +8474,7 @@ __metadata:
     graphql-subscriptions: "npm:^3.0.0"
     husky: "npm:9.1.7"
     mongodb-memory-server: "npm:11.3.0"
-    mongoose: "npm:9.11.4"
+    mongoose: "npm:9.12.2"
     mysql2: "npm:3.24.6"
     passport: "npm:0.7.0"
     passport-jwt: "npm:4.0.1"
@@ -10056,10 +10056,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sift@npm:17.1.3":
-  version: 17.1.3
-  resolution: "sift@npm:17.1.3"
-  checksum: 10/278a0308cb4c7a48620caeb25339072fcef50d9a1296bc78c9710b1bb974ef5b3e375acf6646fe0a698e0f3ea19af81c11a348980dc28ff80c979e050f7f8585
+"sift@npm:17.1.4":
+  version: 17.1.4
+  resolution: "sift@npm:17.1.4"
+  checksum: 10/7d44039b30a80a310c9af0894fed585c2b432a01df5c73b6357272606f349e1d525172602e8a5338ae780f002dbaf785c070654758dc6252a61da529e6df1f6f
   languageName: node
   linkType: hard
 
