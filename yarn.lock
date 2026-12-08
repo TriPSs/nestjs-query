@@ -1445,9 +1445,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/common@npm:12.6.3, @nestjs/common@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/common@npm:12.6.3"
+"@nestjs/common@npm:12.6.0":
+  version: 12.6.0
+  resolution: "@nestjs/common@npm:12.6.0"
   dependencies:
     "@standard-schema/spec": "npm:1.1.0"
     file-type: "npm:22.3.0"
@@ -1465,13 +1465,13 @@ __metadata:
       optional: true
     class-validator:
       optional: true
-  checksum: 10/8e764db5e2850a8b7436db56466b0f2b8cad6c00d502b7760f62d8498747fa807d97d9b9dc15c544960da52447c19baa4f539a5bc3e98bac25d6bc3237a82a2b
+  checksum: 10/190380f66e008b51f8593373268348a8a71b556357938cf3a1fcc530d08c93779c8a1a983ae96aadd1ac34adbee3a81828de0c2f96d9ac64525edf10d6d2dbd2
   languageName: node
   linkType: hard
 
-"@nestjs/core@npm:12.6.3, @nestjs/core@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/core@npm:12.6.3"
+"@nestjs/core@npm:12.6.0":
+  version: 12.6.0
+  resolution: "@nestjs/core@npm:12.6.0"
   dependencies:
     fast-safe-stringify: "npm:2.1.1"
     iterare: "npm:1.2.1"
@@ -1492,7 +1492,7 @@ __metadata:
       optional: true
     "@nestjs/websockets":
       optional: true
-  checksum: 10/0eddf73e868e86d6e942c6286e2b8639007fd5c4b0913c80dedb69731b4ef06a837988ce4df9c86dc32ebfc9ea68cd0117d7c3971cbb599d82fb6708e155116c
+  checksum: 10/a182fdbe552ae6284ecaff38c9f6bb8881111547b3c4515ea670953147021a72e135b4938b3122f4668318cf50762631075085e9a4f1266fb81acbf0a9ad0aec
   languageName: node
   linkType: hard
 
@@ -1588,9 +1588,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/platform-express@npm:12.6.3, @nestjs/platform-express@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/platform-express@npm:12.6.3"
+"@nestjs/platform-express@npm:12.6.0":
+  version: 12.6.0
+  resolution: "@nestjs/platform-express@npm:12.6.0"
   dependencies:
     cors: "npm:2.8.6"
     express: "npm:5.3.0"
@@ -1601,7 +1601,7 @@ __metadata:
     "@nestjs/common": ^12.0.0
     "@nestjs/core": ^12.0.0
     rxjs: ^7.1.0
-  checksum: 10/125bf3f40873461b6a5ec7f6a5d4a03abc54172869a27e3c9943803c946445631e3d419591b2271bd2abe8c82d5910d40f103e220f918f9f8139f9bacc84d7f2
+  checksum: 10/41529e3ad41cc62c07265ad954fb3d95f2b13078d92feb5cc3293d624ca6515db8a6dd23b37699187261449782dd3f6b86f7086851ffba90cb121c1a60f51d4e
   languageName: node
   linkType: hard
 
@@ -1670,9 +1670,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/testing@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/testing@npm:12.6.3"
+"@nestjs/testing@npm:12.6.0":
+  version: 12.6.0
+  resolution: "@nestjs/testing@npm:12.6.0"
   dependencies:
     tslib: "npm:2.9.1"
   peerDependencies:
@@ -1685,7 +1685,7 @@ __metadata:
       optional: true
     "@nestjs/platform-express":
       optional: true
-  checksum: 10/8d5d488dac84c8dc75c844293bb7abc433b5357c849a78786888be5462f3eba65b114de0acdb6d84a4570fae90939fd6d38fc97ff15dd6d61d021668bb4be612
+  checksum: 10/35a1a79beb7506d5082e32e3ffceba330c8cc2f6ce2ca018148e1df65ad6c6b4a90877c07ee5c915078e53d6d9bc5e41f9884849ab2ecfd227da770637c0a155
   languageName: node
   linkType: hard
 
@@ -5373,10 +5373,10 @@ __metadata:
     "@as-integrations/express5": "npm:^1.1.2"
     "@nestjs/apollo": "npm:^14.2.2"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:12.6.0"
+    "@nestjs/core": "npm:12.6.0"
     "@nestjs/graphql": "npm:^14.2.2"
-    "@nestjs/platform-express": "npm:^12.6.3"
+    "@nestjs/platform-express": "npm:12.6.0"
     "@nestjs/schematics": "npm:^12.0.17"
     "@types/node": "npm:^24.19.2"
     graphql: "npm:^16.15.0"
@@ -7385,17 +7385,17 @@ __metadata:
     "@mikro-orm/core": "npm:^6.6.17"
     "@mikro-orm/nestjs": "npm:^6.1.2"
     "@nestjs/apollo": "npm:^14.2.2"
-    "@nestjs/common": "npm:12.6.3"
-    "@nestjs/core": "npm:12.6.3"
+    "@nestjs/common": "npm:12.6.0"
+    "@nestjs/core": "npm:12.6.0"
     "@nestjs/graphql": "npm:^14.2.2"
     "@nestjs/jwt": "npm:12.0.2"
     "@nestjs/mongoose": "npm:12.0.0"
     "@nestjs/passport": "npm:12.0.0"
-    "@nestjs/platform-express": "npm:12.6.3"
+    "@nestjs/platform-express": "npm:12.6.0"
     "@nestjs/schematics": "npm:12.0.17"
     "@nestjs/sequelize": "npm:12.0.0"
     "@nestjs/swagger": "npm:^12.0.1"
-    "@nestjs/testing": "npm:^12.6.3"
+    "@nestjs/testing": "npm:12.6.0"
     "@nestjs/typeorm": "npm:^12.0.3"
     "@typegoose/typegoose": "npm:13.5.0"
     "@types/lodash.filter": "npm:4.6.9"
@@ -9309,10 +9309,10 @@ __metadata:
     "@as-integrations/express5": "npm:^1.1.2"
     "@nestjs/apollo": "npm:^14.2.2"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:12.6.0"
+    "@nestjs/core": "npm:12.6.0"
     "@nestjs/graphql": "npm:^14.2.2"
-    "@nestjs/platform-express": "npm:^12.6.3"
+    "@nestjs/platform-express": "npm:12.6.0"
     "@nestjs/schematics": "npm:^12.0.17"
     "@nestjs/typeorm": "npm:^12.0.3"
     "@types/node": "npm:^24.19.2"
@@ -9476,10 +9476,10 @@ __metadata:
     "@as-integrations/express5": "npm:^1.1.2"
     "@nestjs/apollo": "npm:^14.2.2"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:12.6.0"
+    "@nestjs/core": "npm:12.6.0"
     "@nestjs/graphql": "npm:^14.2.2"
-    "@nestjs/platform-express": "npm:^12.6.3"
+    "@nestjs/platform-express": "npm:12.6.0"
     "@nestjs/schematics": "npm:^12.0.17"
     "@nestjs/typeorm": "npm:^12.0.3"
     "@types/node": "npm:^24.19.2"
@@ -9898,10 +9898,10 @@ __metadata:
     "@as-integrations/express5": "npm:^1.1.2"
     "@nestjs/apollo": "npm:^14.2.2"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:12.6.0"
+    "@nestjs/core": "npm:12.6.0"
     "@nestjs/graphql": "npm:^14.2.2"
-    "@nestjs/platform-express": "npm:^12.6.3"
+    "@nestjs/platform-express": "npm:12.6.0"
     "@nestjs/schematics": "npm:^12.0.17"
     "@nestjs/typeorm": "npm:^12.0.3"
     "@types/node": "npm:^24.19.2"
