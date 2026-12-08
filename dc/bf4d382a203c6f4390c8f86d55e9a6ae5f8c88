@@ -1,0 +1,29 @@
+examples/federation-v2-e2e/gateway/package.json
+  s_64dd32fb874221::t_73274dc97195f4 20-21,23
+examples/federation-v2-e2e/todo-service/package.json
+  s_64dd32fb874221::t_73274dc97195f4 20-21,23
+examples/federation-v2-e2e/tag-service/package.json
+  s_64dd32fb874221::t_73274dc97195f4 21-22,24
+examples/federation-v2-e2e/user-service/package.json
+  s_64dd32fb874221::t_73274dc97195f4 20-21,23
+package.json
+  s_64dd32fb874221::t_73274dc97195f4 34-35,40,69
+yarn.lock
+  s_64dd32fb874221::t_9b1c46099873af 1448-1450,1468,1472-1474,1495,1591-1593,1604,1673-1675,1688,5376-5377,5379,7388-7389,7394,7398,9312-9313,9315,9479-9480,9482,9901-9902,9904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dcbf4d382a203c6f4390c8f86d55e9a6ae5f8c88",
+  "prompts": {},
+  "sessions": {
+    "s_64dd32fb874221": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25537-2900-7590-bcf7-192987bcf22e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Tycho Bokdam <tycho@palmtreecoding.com>"
+    }
+  }
+}
