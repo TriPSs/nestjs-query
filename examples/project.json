@@ -16,5 +16,5 @@
       }
     }
   },
-  "dependencies": ["core", "query-graphql", "query-mongoose", "query-sequelize", "query-typegoose", "query-typeorm"]
+  "dependencies": ["core", "query-drizzle", "query-graphql", "query-mongoose", "query-sequelize", "query-typegoose", "query-typeorm"]
 }
