@@ -1,4 +1,4 @@
-import { SortDirection } from '@ptc-org/nestjs-query-core'
+import { Filter, SortDirection } from '@ptc-org/nestjs-query-core'
 import Database from 'better-sqlite3'
 import { defineRelations } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
@@ -451,6 +451,48 @@ describe('DrizzleQueryService - relation mutations', () => {
       })
 
       await expect(service.addRelations('tags', 1, [1])).rejects.toThrow(/composite/)
+    })
+  })
+
+  describe('relation filters', () => {
+    it('filters by a belongs-to relation', async () => {
+      const rows = await todosService.query({ filter: { user: { name: { eq: 'Grace' } } } })
+      expect(rows.map((t) => t.title)).toEqual(['Grace - one'])
+    })
+
+    it('filters by a one-to-many relation', async () => {
+      const rows = await usersService.query({
+        filter: { todoItems: { title: { like: '%Ada%' } } },
+        sorting: [{ field: 'id', direction: SortDirection.ASC }]
+      })
+      expect(rows.map((u) => u.name)).toEqual(['Ada'])
+    })
+
+    it('filters by a junction relation', async () => {
+      const ada = await findUser('Ada')
+      await usersService.addRelations('tags', ada!.id, [1])
+
+      const rows = await usersService.query({ filter: { tags: { name: { eq: 'red' } } } })
+      expect(rows.map((u) => u.name)).toEqual(['Ada'])
+    })
+
+    it('filters relation reads through a nested relation', async () => {
+      const all = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+      const map = await usersService.queryRelations(TodoItemDto, 'todoItems', all, {
+        // nested relation filters come from the graphql layer, which builds them from the generated filter classes
+        filter: { user: { name: { eq: 'Ada' } } } as unknown as Filter<TodoItemDto>
+      })
+      expect(map.get(all[0])).toHaveLength(2)
+      expect(map.get(all[1])).toEqual([])
+    })
+
+    it('counts relations with a nested relation filter', async () => {
+      const all = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+      const map = await usersService.countRelations(TodoItemDto, 'todoItems', all, {
+        user: { name: { eq: 'Ada' } }
+      } as unknown as Filter<TodoItemDto>)
+      expect(map.get(all[0])).toBe(2)
+      expect(map.get(all[1])).toBe(0)
     })
   })
 

@@ -301,6 +301,42 @@ describe('TodoItemResolver (drizzle - e2e)', () => {
           const { edges }: CursorConnectionType<TagDTO> = body.data.todoItem.tags
           expect(edges.map((e) => e.node.name)).toEqual(['Home', 'Urgent'])
         }))
+
+    it(`should filter sub tasks through their parent todo item`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `{
+            subTasks(filter: { todoItem: { title: { like: "How to create%" } } }, sorting: [{ field: id, direction: ASC }]) {
+              ${edgeNodes(subTaskFields)}
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<SubTaskDTO> = body.data.subTasks
+          expect(edges.map((e) => e.node.todoItemId)).toEqual([5, 5, 5])
+        }))
+
+    it(`should filter todo items through their tags junction`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `{
+            todoItems(filter: { tags: { name: { eq: "Work" } } }, sorting: [{ field: id, direction: ASC }]) {
+              edges { node { title } }
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TodoItemDTO> = body.data.todoItems
+          expect(edges.map((e) => e.node.title)).toEqual(['Create Entity'])
+        }))
   })
 
   describe('create', () => {

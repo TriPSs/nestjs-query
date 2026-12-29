@@ -435,7 +435,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
 
   /** Resolves how mutations reach the database for a relation, from the `defineRelations()` output. */
   private mutationPlan(relationName: string, method: string): RelationMutationPlan {
-    const relation = this.relationInfo(relationName) as {
+    const relation = this.relationInfo(this.options.relationsKey, relationName) as {
       relationType: string
       sourceColumns: Column[]
       targetColumns: Column[]
@@ -574,7 +574,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     entities: DTO | DTO[],
     opts?: FindRelationOptions<Relation>
   ): Promise<Map<DTO, Relation | undefined> | Relation | undefined> {
-    const config = this.relationsQueryConfig({ filter: opts?.filter })
+    const config = this.relationsQueryConfig({ filter: opts?.filter }, this.relationsTargetKey(relationName))
     if (!Array.isArray(entities)) {
       const row = await this.fetchOwnRow(entities, relationName, config)
       return (row?.[relationName] as Relation) ?? undefined
@@ -607,7 +607,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     query: Query<Relation>,
     _opts?: QueryRelationsOptions
   ): Promise<Map<DTO, Relation[]> | Relation[]> {
-    const config = this.relationsQueryConfig(query)
+    const config = this.relationsQueryConfig(query, this.relationsTargetKey(relationName))
     if (!Array.isArray(entities)) {
       const row = await this.fetchOwnRow(entities, relationName, config)
       return this.asRelatedRows<Relation>(row?.[relationName])
@@ -647,7 +647,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       return sqlCounts
     }
     // fallback when no relations schema is provided: load the rows and count them
-    const config = this.relationsQueryConfig({ filter })
+    const config = this.relationsQueryConfig({ filter }, this.relationsTargetKey(relationName))
     if (!Array.isArray(entities)) {
       const row = await this.fetchOwnRow(entities, relationName, config)
       return this.asRelatedRows<Relation>(row?.[relationName]).length
@@ -685,13 +685,13 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     filter: Filter<Relation>,
     aggregate: AggregateQuery<Relation>
   ): Promise<Map<DTO, AggregateResponse<Relation>[]> | AggregateResponse<Relation>[]> {
-    const { fkColumn, targetTable } = this.fkRelation(relationName, 'aggregateRelations')
+    const { fkColumn, targetTable, targetTableName } = this.fkRelation(relationName, 'aggregateRelations')
     const targetColumns = getTableColumns(targetTable as never) as Columns
     const ids = Array.isArray(dto)
       ? dto.map((d) => (d as Record<string, unknown>)[this.pkName])
       : [(dto as Record<string, unknown>)[this.pkName]]
     const conditions = [inArray(fkColumn, ids as never)]
-    const filterCondition = this.buildWhere(filter as Filter<any>, targetColumns)
+    const filterCondition = this.buildWhere(filter as Filter<any>, targetColumns, targetTableName)
     if (filterCondition) {
       conditions.push(filterCondition)
     }
@@ -720,7 +720,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     entities: DTO | DTO[],
     filter: Filter<any>
   ): Promise<Map<DTO, number> | number | undefined> {
-    const relation = this.relationInfo(relationName)
+    const relation = this.relationInfo(this.options.relationsKey, relationName)
     if (!relation) {
       return undefined
     }
@@ -736,7 +736,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       ? entities.map((dto) => (dto as Record<string, unknown>)[this.pkName])
       : [(entities as Record<string, unknown>)[this.pkName]]
     const conditions = [inArray(targetColumn, ids as never)]
-    const filterCondition = this.buildWhere(filter, getTableColumns(relation.targetTable as never))
+    const filterCondition = this.buildWhere(filter, getTableColumns(relation.targetTable as never), relation.targetTableName)
     if (filterCondition) {
       conditions.push(filterCondition)
     }
@@ -755,23 +755,27 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   /** Internal shape of a relation definition in the `defineRelations()` output (rc.5). */
-  private relationInfo(relationName: string):
+  private relationInfo(
+    schemaKey: string | undefined,
+    relationName: string
+  ):
     | {
         relationType: string
         sourceColumns: Column[]
         targetColumns: Column[]
         targetTable: unknown
-        through?: unknown
+        targetTableName?: string
+        through?: { source?: { _?: { column?: Column } }[]; target?: { _?: { column?: Column } }[] }
         throughTable?: unknown
       }
     | undefined {
     const schema = this.options.relations as Record<string, any> | undefined
-    return schema?.[this.options.relationsKey as string]?.relations?.[relationName]
+    return schema?.[schemaKey as string]?.relations?.[relationName]
   }
 
   /** Resolves an FK-based relation from the schema, rejecting the shapes SQL cannot express yet. */
-  private fkRelation(relationName: string, method: string): { fkColumn: Column; targetTable: unknown } {
-    const relation = this.relationInfo(relationName)
+  private fkRelation(relationName: string, method: string): { fkColumn: Column; targetTable: unknown; targetTableName?: string } {
+    const relation = this.relationInfo(this.options.relationsKey, relationName)
     if (!relation) {
       throw new Error('The relations schema is required: pass the defineRelations() output to the service')
     }
@@ -781,7 +785,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (relation.targetColumns.length !== 1) {
       throw new Error(`${method} does not support composite foreign keys yet`)
     }
-    return { fkColumn: relation.targetColumns[0], targetTable: relation.targetTable }
+    return { fkColumn: relation.targetColumns[0], targetTable: relation.targetTable, targetTableName: relation.targetTableName }
   }
 
   /** Builds the select object for an aggregate query, keyed like the TypeORM adapter (`COUNT_field`, `GROUP_BY_field`). */
@@ -906,9 +910,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return new Map(rows.map((row: Record<string, unknown>) => [row[this.pkName], row[relationName]]))
   }
 
-  private relationsQueryConfig(query: Query<any>): Record<string, unknown> {
+  private relationsQueryConfig(query: Query<any>, schemaKey?: string): Record<string, unknown> {
     const config: Record<string, unknown> = {}
-    const where = this.buildRelationsFilter(query.filter)
+    const where = this.buildRelationsFilter(query.filter, schemaKey)
     if (where) {
       config.where = where
     }
@@ -926,26 +930,40 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return config
   }
 
+  /** The schema key of a relation's target table, used to resolve nested relation filters on reads. */
+  private relationsTargetKey(relationName: string): string | undefined {
+    return this.relationInfo(this.options.relationsKey, relationName)?.targetTableName
+  }
+
   /**
    * Maps a core filter to a relational query v2 object filter.
    * The v2 API rejects SQL conditions in `where`; groupings are the uppercase AND/OR keys.
    */
-  protected buildRelationsFilter(filter: Filter<unknown> | undefined): Record<string, unknown> | undefined {
+  protected buildRelationsFilter(filter: Filter<unknown> | undefined, schemaKey?: string): Record<string, unknown> | undefined {
     if (!filter) {
       return undefined
     }
 
     const result: Record<string, unknown> = {}
-    const andParts = (filter.and ?? []).map((f) => this.buildRelationsFilter(f)).filter(isDefined)
+    const andParts = (filter.and ?? []).map((f) => this.buildRelationsFilter(f, schemaKey)).filter(isDefined)
     if (andParts.length) {
       result.AND = andParts
     }
-    const orParts = (filter.or ?? []).map((f) => this.buildRelationsFilter(f)).filter(isDefined)
+    const orParts = (filter.or ?? []).map((f) => this.buildRelationsFilter(f, schemaKey)).filter(isDefined)
     if (orParts.length) {
       result.OR = orParts
     }
     for (const [field, comparison] of Object.entries(filter) as unknown as [string, Record<string, unknown>][]) {
       if (field === 'and' || field === 'or') {
+        continue
+      }
+      const relation = this.relationInfo(schemaKey ?? this.options.relationsKey, field)
+      if (relation) {
+        // RQB v2 filters on relations natively by key; the nested core filter still needs its operators mapped
+        const nested = this.buildRelationsFilter(comparison, relation.targetTableName)
+        if (nested) {
+          result[field] = nested
+        }
         continue
       }
       result[field] = this.buildRelationsComparison(comparison)
@@ -1011,17 +1029,17 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return value ? [value as Relation] : []
   }
 
-  protected buildWhere(filter: Filter<DTO> | undefined, columns: Columns = this.columns): SQL | undefined {
+  protected buildWhere(filter: Filter<DTO> | undefined, columns: Columns = this.columns, schemaKey?: string): SQL | undefined {
     if (!filter) {
       return undefined
     }
 
     const conditions: SQL[] = []
-    const andParts = (filter.and ?? []).map((f) => this.buildWhere(f, columns)).filter(isDefined)
+    const andParts = (filter.and ?? []).map((f) => this.buildWhere(f, columns, schemaKey)).filter(isDefined)
     if (andParts.length) {
       conditions.push(and(...andParts) as SQL)
     }
-    const orParts = (filter.or ?? []).map((f) => this.buildWhere(f, columns)).filter(isDefined)
+    const orParts = (filter.or ?? []).map((f) => this.buildWhere(f, columns, schemaKey)).filter(isDefined)
     if (orParts.length) {
       conditions.push(or(...orParts) as SQL)
     }
@@ -1031,7 +1049,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       }
       const column = columns[field]
       if (!column) {
-        throw new Error(`Unknown filter field: ${field}`)
+        const relationCondition = this.buildRelationFilterCondition(field, comparison as Filter<any>, schemaKey)
+        if (!relationCondition) {
+          throw new Error(`Unknown filter field: ${field}`)
+        }
+        conditions.push(relationCondition)
+        continue
       }
       conditions.push(this.buildComparison(column, comparison))
     }
@@ -1040,6 +1063,50 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       return undefined
     }
     return and(...conditions)
+  }
+
+  /**
+   * SQL condition for a relation filter key: the own key must appear in the related rows
+   * matching the nested filter (IN-subquery), for fk, belongs-to and junction relations.
+   */
+  private buildRelationFilterCondition(field: string, filter: Filter<any>, schemaKey: string | undefined): SQL | undefined {
+    const relation = this.relationInfo(schemaKey ?? this.options.relationsKey, field)
+    if (!relation) {
+      return undefined
+    }
+    const targetColumns = getTableColumns(relation.targetTable as never) as Columns
+    const innerWhere = this.buildWhere(filter, targetColumns, relation.targetTableName)
+    if (relation.through || relation.throughTable) {
+      if (relation.through?.source?.length !== 1 || relation.through?.target?.length !== 1) {
+        throw new Error(`${field} filter does not support composite junction keys yet`)
+      }
+      const sourceColumn = relation.through?.source?.[0]?._?.column
+      const targetColumn = relation.through?.target?.[0]?._?.column
+      if (!relation.throughTable || !sourceColumn || !targetColumn) {
+        throw new Error(`${field} filter could not resolve the junction table columns of the relation`)
+      }
+      const subquery = this.options.db
+        .select({ value: sourceColumn })
+        .from(relation.throughTable)
+        .innerJoin(relation.targetTable, eq(this.tablePk(relation.targetTable), targetColumn))
+        .where(innerWhere)
+      return inArray(this.pk, subquery as unknown as SQL)
+    }
+    if (relation.relationType === 'many') {
+      if (relation.targetColumns.length !== 1) {
+        throw new Error(`${field} filter does not support composite foreign keys yet`)
+      }
+      const subquery = this.options.db.select({ value: relation.targetColumns[0] }).from(relation.targetTable).where(innerWhere)
+      return inArray(this.pk, subquery as unknown as SQL)
+    }
+    if (relation.sourceColumns.length !== 1) {
+      throw new Error(`${field} filter does not support composite foreign keys yet`)
+    }
+    const subquery = this.options.db
+      .select({ value: this.tablePk(relation.targetTable) })
+      .from(relation.targetTable)
+      .where(innerWhere)
+    return inArray(relation.sourceColumns[0], subquery as unknown as SQL)
   }
 
   protected buildComparison(column: Column, comparison: Record<string, unknown>): SQL {
