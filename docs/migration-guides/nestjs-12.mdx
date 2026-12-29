@@ -15,7 +15,7 @@ The root `enableAggregate` resolver option is removed. Use `aggregate: { enabled
 
 ## Aggregate group-by `by` argument
 
-The `by` argument of aggregate group-by fields is now declared by the aggregate group-by type itself, so it is part of the schema whatever the resolver composition mode (`NestjsQueryGraphQLModule`, `CRUDResolver` subclasses, federation). If you relied on the `createGroupByResolver` export introduced in 12.0.0 to wire it manually, remove it: no resolver provider is needed anymore. See [issue #592](https://github.com/TriPSs/nestjs-query/issues/592) for details.
+The `by` argument of aggregate group-by fields is now declared by the aggregate group-by type itself, so it is part of the schema whatever the resolver composition mode (`NestjsQueryGraphQLModule`, `CRUDResolver` subclasses, federation). If you relied on the `createGroupByResolver` export introduced in 12.0.0 to wire it manually, remove it: no resolver provider is needed anymore. Only the TypeORM adapter currently honors the `by` argument — the Mongoose, Sequelize, and Typegoose adapters group on the raw column and ignore it. See [issue #592](https://github.com/TriPSs/nestjs-query/issues/592) for details.
 
 ## Subscription authentication
 
