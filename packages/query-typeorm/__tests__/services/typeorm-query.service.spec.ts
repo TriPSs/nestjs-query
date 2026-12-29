@@ -2163,6 +2163,15 @@ describe('TypeOrmQueryService', (): void => {
       expect(deletedCount).toBe(0)
     })
 
+    it('return 0 when the relation filter matches nothing on update', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      const { updatedCount } = await queryService.updateMany(
+        { stringType: 'updated' },
+        { oneTestRelation: { testRelationPk: { eq: 'no-such-relation' } } }
+      )
+      expect(updatedCount).toBe(0)
+    })
+
     it('handle more matching rows than the driver parameter limit (33,000 > 32,766)', async (): Promise<void> => {
       const dataSource = moduleRef.get(getDataSourceToken())
       const relation = await dataSource
@@ -2241,6 +2250,17 @@ describe('TypeOrmQueryService', (): void => {
     describe('#deleteMany', (): void => {
       it('should soft delete entities matching a relation filter', async (): Promise<void> => {
         const queryService = moduleRef.get(TestSoftDeleteEntityService)
+        const { deletedCount } = await queryService.deleteMany(
+          { softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } } },
+          { useSoftDelete: true }
+        )
+        expect(deletedCount).toBe(5)
+      })
+
+      it('should soft delete entities matching a relation filter when enabled through options', async (): Promise<void> => {
+        const dataSource = moduleRef.get(getDataSourceToken())
+        // a service without the constructor flag: soft delete comes from the deleteMany options
+        const queryService = new TypeOrmQueryService<TestSoftDeleteEntity>(dataSource.getRepository(TestSoftDeleteEntity))
         const { deletedCount } = await queryService.deleteMany(
           { softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } } },
           { useSoftDelete: true }
