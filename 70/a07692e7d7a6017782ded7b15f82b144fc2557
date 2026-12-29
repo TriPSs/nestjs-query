@@ -1,0 +1,41 @@
+packages/query-graphql/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 17
+packages/core/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+packages/query-mikro-orm/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+packages/query-typegoose/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+packages/query-rest/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 16
+packages/query-mongoose/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+packages/query-sequelize/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+.github/workflows/release.yml
+  s_b8ac5d890c5591::t_8ff4c06b03e2f7 59
+  s_b8ac5d890c5591::t_e8a2e1b597af09 27
+packages/query-typeorm/package.json
+  s_b8ac5d890c5591::t_e7bc8005fc9fc6 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70a07692e7d7a6017782ded7b15f82b144fc2557",
+  "prompts": {},
+  "humans": {
+    "h_b13471b77746e9": {
+      "author": "Tycho Bokdam <tycho@palmtreecoding.com>"
+    }
+  },
+  "sessions": {
+    "s_b8ac5d890c5591": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c164-58bc-7043-90f9-8cbd49441f56",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Tycho Bokdam <tycho@palmtreecoding.com>"
+    }
+  }
+}
