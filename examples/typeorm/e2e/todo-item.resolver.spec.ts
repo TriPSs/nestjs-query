@@ -211,6 +211,32 @@ describe('TodoItemResolver (typeorm - e2e)', () => {
             }
           ])
         }))
+
+    it(`should return tagsAggregate grouped by month`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `{
+          todoItem(id: 1) {
+            tagsAggregate {
+              groupBy {
+                fakeDate(by: MONTH)
+              }
+            }
+          }
+        }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const agg: AggregateResponse<TagDTO>[] = body.data.todoItem.tagsAggregate
+          // both seeded tags are mid-June: grouping by MONTH must truncate to a single June group
+          const fakeDate = new Date(agg[0].groupBy!.fakeDate as unknown as string)
+          expect(fakeDate.getFullYear()).toBe(2022)
+          expect(fakeDate.getMonth()).toBe(5)
+          expect(fakeDate.getDate()).toBe(1)
+        }))
   })
 
   describe('query', () => {
