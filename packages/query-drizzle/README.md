@@ -2,7 +2,7 @@
 
 Drizzle ORM adapter for `@ptc-org/nestjs-query-core`.
 
-This package is a proof of concept. It provides a `DrizzleQueryService` that implements
+This package is an alpha. It provides a `DrizzleQueryService` that implements
 the core `QueryService` contract on top of a Drizzle database instance and table.
 
 ```ts
@@ -29,8 +29,9 @@ your `defineRelations()` schema. Pass the same `relations` object to enable SQL
   Relations are verified by primary key (optionally scoped by `relationFilter`) before
   any write; junction inserts ignore existing pairs, which requires a unique constraint
   on the junction pair (a composite primary key — the standard junction table shape).
-- Not supported: `countRelations`/`aggregateRelations` on junction tables, composite
-  foreign keys.
+- Not supported: writes on MySQL (drizzle's mysql builder has no `.returning()`; reads and
+  relation reads work — writes throw an explicit error), `countRelations`/`aggregateRelations`
+  on junction tables, composite foreign keys.
 
 The Postgres test suite (`__tests__/drizzle-query.pg.spec.ts`) reuses the postgres
 service from `examples/docker-compose.yml` (port 5436) and skips automatically when no

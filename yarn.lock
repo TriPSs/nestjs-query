@@ -2073,7 +2073,7 @@ __metadata:
     tslib: "npm:^2.9.1"
   peerDependencies:
     "@nestjs/common": ^10.0.0 || ^11.0.0 || ^12.0.0
-    "@ptc-org/nestjs-query-core": ^11.1.0-alpha.1
+    "@ptc-org/nestjs-query-core": "workspace:^"
     drizzle-orm: ^1.0.0-rc.5
   languageName: unknown
   linkType: soft

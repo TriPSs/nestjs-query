@@ -2,13 +2,13 @@
   "name": "@ptc-org/nestjs-query-drizzle",
   "version": "11.1.0-alpha.1",
   "description": "Drizzle ORM adapter for @ptc-org/nestjs-query-core",
-  "homepage": "https://github.com/fullstackhouse/nestjs-query#readme",
+  "homepage": "https://github.com/TriPSs/nestjs-query#readme",
   "bugs": {
-    "url": "https://github.com/fullstackhouse/nestjs-query/issues"
+    "url": "https://github.com/TriPSs/nestjs-query/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fullstackhouse/nestjs-query.git",
+    "url": "git+https://github.com/TriPSs/nestjs-query.git",
     "directory": "packages/query-drizzle"
   },
   "license": "MIT",
@@ -35,7 +35,7 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0",
-    "@ptc-org/nestjs-query-core": "^11.1.0-alpha.1",
+    "@ptc-org/nestjs-query-core": "workspace:^",
     "drizzle-orm": "^1.0.0-rc.5"
   },
   "publishConfig": {
