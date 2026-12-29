@@ -395,6 +395,59 @@ type SubTask {
   todoItem: TodoItem!
 }
 
+type DeleteManyResponse {
+  """The number of records deleted."""
+  deletedCount: Int!
+}
+
+type SubTaskDeleteResponse {
+  id: ID
+  title: String
+  description: String
+  completed: Boolean
+  created: DateTime
+  updated: DateTime
+  todoItemId: Float
+}
+
+type UpdateManyResponse {
+  """The number of records updated."""
+  updatedCount: Int!
+}
+
+type SubTaskEdge {
+  """The node containing the SubTask"""
+  node: SubTask!
+
+  """Cursor for this node."""
+  cursor: ConnectionCursor!
+}
+
+type PageInfo {
+  """true if paging forward and there are more records."""
+  hasNextPage: Boolean
+
+  """true if paging backwards and there are more records."""
+  hasPreviousPage: Boolean
+
+  """The cursor of the first returned record."""
+  startCursor: ConnectionCursor
+
+  """The cursor of the last returned record."""
+  endCursor: ConnectionCursor
+}
+
+type SubTaskConnection {
+  """Paging information"""
+  pageInfo: PageInfo!
+
+  """Array of edges."""
+  edges: [SubTaskEdge!]!
+
+  """Fetch total count of records"""
+  totalCount: Int!
+}
+
 type SubTaskAggregateGroupBy {
   id: ID
   title: String
@@ -460,54 +513,27 @@ type SubTaskAggregateResponse {
   max: SubTaskMaxAggregate
 }
 
-type DeleteManyResponse {
-  """The number of records deleted."""
-  deletedCount: Int!
-}
-
-type SubTaskDeleteResponse {
+type TagDeleteResponse {
   id: ID
-  title: String
-  description: String
-  completed: Boolean
+  name: String
   created: DateTime
   updated: DateTime
-  todoItemId: Float
 }
 
-type UpdateManyResponse {
-  """The number of records updated."""
-  updatedCount: Int!
-}
-
-type SubTaskEdge {
-  """The node containing the SubTask"""
-  node: SubTask!
+type TagEdge {
+  """The node containing the Tag"""
+  node: Tag!
 
   """Cursor for this node."""
   cursor: ConnectionCursor!
 }
 
-type PageInfo {
-  """true if paging forward and there are more records."""
-  hasNextPage: Boolean
-
-  """true if paging backwards and there are more records."""
-  hasPreviousPage: Boolean
-
-  """The cursor of the first returned record."""
-  startCursor: ConnectionCursor
-
-  """The cursor of the last returned record."""
-  endCursor: ConnectionCursor
-}
-
-type SubTaskConnection {
+type TagConnection {
   """Paging information"""
   pageInfo: PageInfo!
 
   """Array of edges."""
-  edges: [SubTaskEdge!]!
+  edges: [TagEdge!]!
 
   """Fetch total count of records"""
   totalCount: Int!
@@ -558,32 +584,6 @@ type TagAggregateResponse {
   max: TagMaxAggregate
 }
 
-type TagDeleteResponse {
-  id: ID
-  name: String
-  created: DateTime
-  updated: DateTime
-}
-
-type TagEdge {
-  """The node containing the Tag"""
-  node: Tag!
-
-  """Cursor for this node."""
-  cursor: ConnectionCursor!
-}
-
-type TagConnection {
-  """Paging information"""
-  pageInfo: PageInfo!
-
-  """Array of edges."""
-  edges: [TagEdge!]!
-
-  """Fetch total count of records"""
-  totalCount: Int!
-}
-
 type TodoItemEdge {
   """The node containing the TodoItem"""
   node: TodoItem!
@@ -608,8 +608,8 @@ type TagTodoItemsAggregateGroupBy {
   title: String
   description: String
   completed: Boolean
-  created: DateTime
-  updated: DateTime
+  created(by: GroupBy! = DAY): DateTime
+  updated(by: GroupBy! = DAY): DateTime
   priority: Float
 }
 
@@ -671,6 +671,17 @@ type TodoItemConnection {
   totalCount: Int!
 }
 
+type TodoItemDeleteResponse {
+  id: ID
+  title: String
+  description: String
+  completed: Boolean
+  created: DateTime
+  updated: DateTime
+  age: Float
+  priority: Float
+}
+
 type TodoItemAggregateGroupBy {
   id: ID
   title: String
@@ -728,17 +739,6 @@ type TodoItemAggregateResponse {
   max: TodoItemMaxAggregate
 }
 
-type TodoItemDeleteResponse {
-  id: ID
-  title: String
-  description: String
-  completed: Boolean
-  created: DateTime
-  updated: DateTime
-  age: Float
-  priority: Float
-}
-
 type TodoItemTagsConnection {
   """Paging information"""
   pageInfo: PageInfo!
@@ -764,8 +764,8 @@ type TodoItemSubTasksConnection {
 type TodoItemTagsAggregateGroupBy {
   id: ID
   name: String
-  created: DateTime
-  updated: DateTime
+  created(by: GroupBy! = DAY): DateTime
+  updated(by: GroupBy! = DAY): DateTime
 }
 
 type TodoItemTagsCountAggregate {
@@ -811,8 +811,8 @@ type TodoItemSubTasksAggregateGroupBy {
   title: String
   description: String
   completed: Boolean
-  created: DateTime
-  updated: DateTime
+  created(by: GroupBy! = DAY): DateTime
+  updated(by: GroupBy! = DAY): DateTime
   todoItemId: Float
 }
 
