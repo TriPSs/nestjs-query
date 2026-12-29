@@ -8,7 +8,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tripss/nestjs-query.git",
+    "url": "git+https://github.com/TriPSs/nestjs-query.git",
     "directory": "packages/query-sequelize"
   },
   "license": "MIT",
