@@ -1,0 +1,19 @@
+.github/workflows/release.yml
+  s_b8ac5d890c5591::t_8ff4c06b03e2f7 61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "addf587b44acfa9e8151dcf6a8c8ba68f1d9fe51",
+  "prompts": {},
+  "sessions": {
+    "s_b8ac5d890c5591": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c164-58bc-7043-90f9-8cbd49441f56",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Tycho Bokdam <tycho@palmtreecoding.com>"
+    }
+  }
+}
