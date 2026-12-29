@@ -4,7 +4,7 @@ import { getDataSourceToken, InjectRepository, TypeOrmModule } from '@nestjs/typ
 import { Filter, SortDirection } from '@ptc-org/nestjs-query-core'
 import { plainToClass } from 'class-transformer'
 import { ok as assert } from 'node:assert'
-import { Repository } from 'typeorm'
+import { Logger, Repository } from 'typeorm'
 
 import { TypeOrmQueryService } from '../../src'
 import { FilterQueryBuilder } from '../../src/query'
@@ -16,6 +16,7 @@ import {
   TEST_SOFT_DELETE_RELATION_ENTITIES
 } from '../__fixtures__/seeds'
 import { TestEntity } from '../__fixtures__/test.entity'
+import { TestCompositeEntity } from '../__fixtures__/test-composite.entity'
 import { TestEntityRelationEntity } from '../__fixtures__/test-entity-relation.entity'
 import { TestRelation } from '../__fixtures__/test-relation.entity'
 import { TestSoftDeleteEntity } from '../__fixtures__/test-soft-delete.entity'
@@ -42,6 +43,12 @@ describe('TypeOrmQueryService', (): void => {
     }
   }
 
+  class TestCompositeEntityService extends TypeOrmQueryService<TestCompositeEntity> {
+    constructor(@InjectRepository(TestCompositeEntity) readonly repo: Repository<TestCompositeEntity>) {
+      super(repo)
+    }
+  }
+
   afterEach(() => {
     const dataSource = moduleRef.get(getDataSourceToken())
     return dataSource.destroy()
@@ -51,9 +58,9 @@ describe('TypeOrmQueryService', (): void => {
     moduleRef = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot(CONNECTION_OPTIONS),
-        TypeOrmModule.forFeature([TestEntity, TestRelation, TestEntityRelationEntity, TestSoftDeleteEntity])
+        TypeOrmModule.forFeature([TestEntity, TestRelation, TestEntityRelationEntity, TestSoftDeleteEntity, TestCompositeEntity])
       ],
-      providers: [TestEntityService, TestRelationService, TestSoftDeleteEntityService]
+      providers: [TestEntityService, TestRelationService, TestSoftDeleteEntityService, TestCompositeEntityService]
     }).compile()
 
     const dataSource = moduleRef.get(getDataSourceToken())
@@ -2129,8 +2136,107 @@ describe('TypeOrmQueryService', (): void => {
     })
   })
 
-  describe('#isSoftDelete', () => {
-    describe('#deleteMany', () => {
+  describe('#updateMany & #deleteMany with relation filters', (): void => {
+    const bulkRelationFilter = { manyToOneRelation: { testRelationPk: { eq: 'bulk-relation' } } }
+
+    it('update entities matching a relation filter without loading ids', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      const filter = { oneTestRelation: { testRelationPk: { eq: 'test-relations-test-entity-3-1' } } }
+      const { updatedCount } = await queryService.updateMany({ stringType: 'updated' }, filter)
+      expect(updatedCount).toBe(1)
+      const [entity] = await queryService.query({ filter: { testEntityPk: { eq: 'test-entity-3' } } })
+      expect(entity.stringType).toBe('updated')
+    })
+
+    it('count each entity once when several relation rows match (fan-out)', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      // the 5 even entities are each linked to all 10 relations named '*-two': 50 join rows, 5 entities
+      const { deletedCount } = await queryService.deleteMany({ manyTestRelations: { relationName: { like: '%-two' } } })
+      expect(deletedCount).toBe(5)
+      expect(await queryService.count({})).toBe(5)
+    })
+
+    it('return 0 when the relation filter matches nothing', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      const { deletedCount } = await queryService.deleteMany({ oneTestRelation: { testRelationPk: { eq: 'no-such-relation' } } })
+      expect(deletedCount).toBe(0)
+    })
+
+    it('handle more matching rows than the driver parameter limit (33,000 > 32,766)', async (): Promise<void> => {
+      const dataSource = moduleRef.get(getDataSourceToken())
+      const relation = await dataSource
+        .getRepository(TestRelation)
+        .save({ testRelationPk: 'bulk-relation', relationName: 'bulk' })
+      const entities = Array.from({ length: 33_000 }, (_, i) => ({
+        testEntityPk: `bulk-entity-${i}`,
+        stringType: `foo${i}`,
+        boolType: false,
+        numberType: i,
+        dateType: new Date('2020-02-01 12:00'),
+        manyToOneRelation: relation
+      }))
+      for (let i = 0; i < entities.length; i += 1000) {
+        await dataSource.getRepository(TestEntity).insert(entities.slice(i, i + 1000))
+      }
+      const queryService = moduleRef.get(TestEntityService)
+      const { updatedCount } = await queryService.updateMany({ stringType: 'bulk-updated' }, bulkRelationFilter)
+      expect(updatedCount).toBe(33_000)
+    }, 30_000)
+
+    it('reject entities with a composite primary key', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestCompositeEntityService)
+      return expect(
+        queryService.updateMany({ stringType: 'updated' }, { testRelation: { testRelationPk: { eq: 'r' } } })
+      ).rejects.toThrow('composite primary key')
+    })
+
+    it('run a single IN (SELECT ...) statement instead of loading ids in memory', async (): Promise<void> => {
+      const queries: { query: string; parameters: unknown[] }[] = []
+      const logger: Logger = {
+        logQuery: (query: string, parameters?: unknown[]): void => {
+          queries.push({ query, parameters: parameters ?? [] })
+        },
+        logQueryError: (): void => undefined,
+        logQuerySlow: (): void => undefined,
+        logSchemaBuild: (): void => undefined,
+        logMigration: (): void => undefined,
+        log: (): void => undefined
+      }
+      const testingModule = await Test.createTestingModule({
+        imports: [
+          TypeOrmModule.forRoot({ ...CONNECTION_OPTIONS, logging: 'all', logger }),
+          TypeOrmModule.forFeature([TestEntity, TestRelation])
+        ],
+        providers: [TestEntityService]
+      }).compile()
+      try {
+        const dataSource = testingModule.get(getDataSourceToken())
+        await refresh(dataSource)
+        const queryService = testingModule.get(TestEntityService)
+        const filter = { oneTestRelation: { testRelationPk: { eq: 'test-relations-test-entity-3-1' } } }
+        await queryService.updateMany({ stringType: 'updated' }, filter)
+        await queryService.deleteMany(filter)
+        const executed = queries.filter((q) => q.query.replace(/\s+/g, ' ').includes('IN (SELECT id FROM ('))
+        expect(executed).toHaveLength(2)
+        // the bulk statements must not carry a giant id list as parameters
+        expect(executed.every((q) => q.parameters.length < 10)).toBe(true)
+      } finally {
+        await testingModule.get(getDataSourceToken()).destroy()
+      }
+    })
+  })
+
+  describe('#isSoftDelete', (): void => {
+    describe('#deleteMany', (): void => {
+      it('should soft delete entities matching a relation filter', async (): Promise<void> => {
+        const queryService = moduleRef.get(TestSoftDeleteEntityService)
+        const { deletedCount } = await queryService.deleteMany(
+          { softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } } },
+          { useSoftDelete: true }
+        )
+        expect(deletedCount).toBe(5)
+      })
+
       it('should soft delete the entities matching the query', async () => {
         const queryService = moduleRef.get(TestSoftDeleteEntityService)
         const entity = TEST_SOFT_DELETE_ENTITIES[0]

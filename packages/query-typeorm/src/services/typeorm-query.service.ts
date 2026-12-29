@@ -264,18 +264,16 @@ export class TypeOrmQueryService<Entity extends ObjectLiteral>
     this.ensureIdIsNotPresent(update)
     let updateResult: UpdateResult
 
-    // If the update has relations, then fetch all the id's and then do an update on the ids returned
+    // TypeORM cannot run UPDATE/DELETE statements with joins, so when the filter references relations
+    // the filtered select is embedded as an id subquery instead of loading all ids in memory
     if (this.filterQueryBuilder.filterHasRelations(filter)) {
-      const builder = this.filterQueryBuilder.select({ filter }).distinct(true)
-
-      const distinctRecords = await builder.select(`${builder.alias}.id AS id`).getRawMany()
-
-      const ids: unknown[] = distinctRecords.map(({ id }) => id as unknown)
-      const idsFilter = { id: { in: ids } } as unknown as Filter<Entity>
+      const { sql, parameters } = this.buildRelationIdsSubQuery(filter)
 
       updateResult = await this.filterQueryBuilder
-        .update({ filter: idsFilter })
+        .update({})
         .set({ ...(update as QueryDeepPartialEntity<Entity>) })
+        .where(sql)
+        .setParameters(parameters)
         .execute()
     } else {
       updateResult = await this.filterQueryBuilder
@@ -329,20 +327,12 @@ export class TypeOrmQueryService<Entity extends ObjectLiteral>
     let deleteResult = {} as DeleteResult
 
     if (this.filterQueryBuilder.filterHasRelations(filter)) {
-      const builder = this.filterQueryBuilder.select({ filter }).distinct(true)
+      const { sql, parameters } = this.buildRelationIdsSubQuery(filter)
 
-      const distinctRecords = await builder.addSelect(`${builder.alias}.id`).getRawMany()
+      const queryBuilder =
+        this.useSoftDelete || opts?.useSoftDelete ? this.filterQueryBuilder.softDelete({}) : this.filterQueryBuilder.delete({})
 
-      const ids: unknown[] = distinctRecords.map(({ id }) => id as unknown)
-      const idsFilter = { id: { in: ids } } as unknown as Filter<Entity>
-
-      if (ids.length > 0) {
-        if (this.useSoftDelete || opts?.useSoftDelete) {
-          deleteResult = await this.filterQueryBuilder.softDelete({ filter: idsFilter }).execute()
-        } else {
-          deleteResult = await this.filterQueryBuilder.delete({ filter: idsFilter }).execute()
-        }
-      }
+      deleteResult = await queryBuilder.where(sql).setParameters(parameters).execute()
     } else {
       if (this.useSoftDelete || opts?.useSoftDelete) {
         deleteResult = await this.filterQueryBuilder.softDelete({ filter }).execute()
@@ -415,6 +405,31 @@ export class TypeOrmQueryService<Entity extends ObjectLiteral>
   private ensureIdIsNotPresent(e: DeepPartial<Entity>): void {
     if (this.repo.hasId(e as unknown as Entity)) {
       throw new Error('Id cannot be specified when updating')
+    }
+  }
+
+  /**
+   * Builds a raw `IN (SELECT ...)` condition on the entity primary key from a filter referencing relations.
+   *
+   * TypeORM cannot run UPDATE/DELETE statements with joins, so the filtered select is embedded as a subquery
+   * instead of loading all matching ids in memory.
+   */
+  private buildRelationIdsSubQuery(filter: Filter<Entity>): { sql: string; parameters: ObjectLiteral } {
+    const primaryColumns = this.repo.metadata.primaryColumns
+    if (primaryColumns.length !== 1) {
+      throw new MethodNotAllowedException(
+        `Bulk update/delete with relation filters is not supported for ${this.EntityClass.name} because it has a composite primary key.`
+      )
+    }
+
+    const queryBuilder = this.filterQueryBuilder.select({ filter })
+    const escapedPk = queryBuilder.escape(primaryColumns[0].databaseName)
+    const subQuery = queryBuilder.distinct(true).select(`${queryBuilder.escape(queryBuilder.alias)}.${escapedPk} AS id`)
+    // The derived table forces materialization, required by MySQL/MariaDB which cannot reference
+    // the updated table in a subquery (ER_UPDATE_TABLE_USED); other drivers inline it
+    return {
+      sql: `${escapedPk} IN (SELECT id FROM (${subQuery.getQuery()}) ids)`,
+      parameters: subQuery.getParameters()
     }
   }
 

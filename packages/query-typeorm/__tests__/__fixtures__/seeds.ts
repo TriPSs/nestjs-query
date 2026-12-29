@@ -116,4 +116,14 @@ export const seed = async (connection: DataSource): Promise<void> => {
   await testSoftDeleteRelationRepo.softDelete({
     testEntityPk: In(TEST_SOFT_DELETE_RELATION_ENTITIES.map(({ testEntityPk }) => testEntityPk))
   })
+
+  const activeSoftDeleteRelation = await testSoftDeleteRelationRepo.save({
+    testEntityPk: 'soft-delete-active-relation',
+    stringType: 'active'
+  })
+  const softDeleteEntities = await testSoftDeleteRepo.find({
+    where: { testEntityPk: In(TEST_SOFT_DELETE_ENTITIES.slice(0, 5).map((e) => e.testEntityPk)) },
+    order: { testEntityPk: 'ASC' }
+  })
+  await testSoftDeleteRepo.save(softDeleteEntities.map((e) => ({ ...e, softDeleteRelation: activeSoftDeleteRelation })))
 }
