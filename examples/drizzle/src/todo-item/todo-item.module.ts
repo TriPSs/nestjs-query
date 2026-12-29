@@ -16,7 +16,7 @@ import { TodoItemService } from './todo-item.service'
           ServiceClass: TodoItemService,
           CreateDTOClass: TodoItemInputDTO,
           UpdateDTOClass: TodoItemUpdateDTO,
-          enableAggregate: true
+          aggregate: { enabled: true }
         }
       ]
     })
