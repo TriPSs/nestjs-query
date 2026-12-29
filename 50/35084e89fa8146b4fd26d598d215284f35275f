@@ -1,0 +1,21 @@
+packages/query-mikro-orm/package.json
+  s_b8ac5d890c5591::t_34e459dea17791 39
+yarn.lock
+  s_b8ac5d890c5591::t_b743212c278c60 2102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5035084e89fa8146b4fd26d598d215284f35275f",
+  "prompts": {},
+  "sessions": {
+    "s_b8ac5d890c5591": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c164-58bc-7043-90f9-8cbd49441f56",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Tycho Bokdam <tycho@palmtreecoding.com>"
+    }
+  }
+}
