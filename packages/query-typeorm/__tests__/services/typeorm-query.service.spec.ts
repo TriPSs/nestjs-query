@@ -4,7 +4,7 @@ import { getDataSourceToken, InjectRepository, TypeOrmModule } from '@nestjs/typ
 import { Filter, SortDirection } from '@ptc-org/nestjs-query-core'
 import { plainToClass } from 'class-transformer'
 import { ok as assert } from 'node:assert'
-import { Logger, Repository } from 'typeorm'
+import { Repository } from 'typeorm'
 
 import { TypeOrmQueryService } from '../../src'
 import { FilterQueryBuilder } from '../../src/query'
@@ -21,6 +21,7 @@ import { TestEntityRelationEntity } from '../__fixtures__/test-entity-relation.e
 import { TestRelation } from '../__fixtures__/test-relation.entity'
 import { TestSoftDeleteEntity } from '../__fixtures__/test-soft-delete.entity'
 import { TestSoftDeleteRelation } from '../__fixtures__/test-soft-delete.relation'
+import { CapturedQuery, createCapturingLogger } from '../common/capturing-logger'
 
 describe('TypeOrmQueryService', (): void => {
   let moduleRef: TestingModule
@@ -2190,18 +2191,28 @@ describe('TypeOrmQueryService', (): void => {
       ).rejects.toThrow('composite primary key')
     })
 
-    it('run a single IN (SELECT ...) statement instead of loading ids in memory', async (): Promise<void> => {
-      const queries: { query: string; parameters: unknown[] }[] = []
-      const logger: Logger = {
-        logQuery: (query: string, parameters?: unknown[]): void => {
-          queries.push({ query, parameters: parameters ?? [] })
-        },
-        logQueryError: (): void => undefined,
-        logQuerySlow: (): void => undefined,
-        logSchemaBuild: (): void => undefined,
-        logMigration: (): void => undefined,
-        log: (): void => undefined
+    it('handle `in` comparisons inside a relation filter', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      const filter = {
+        oneTestRelation: { testRelationPk: { in: ['test-relations-test-entity-1-1', 'test-relations-test-entity-2-1'] } }
       }
+      const { updatedCount } = await queryService.updateMany({ stringType: 'updated' }, filter)
+      expect(updatedCount).toBe(2)
+    })
+
+    it('handle and-merged relation and plain filters (as produced by mergeFilter)', async (): Promise<void> => {
+      const queryService = moduleRef.get(TestEntityService)
+      const filter = {
+        and: [{ oneTestRelation: { testRelationPk: { eq: 'test-relations-test-entity-4-1' } } }, { boolType: { is: true } }]
+      }
+      // entity 4 has boolType true and is the only entity linked to that relation
+      const { deletedCount } = await queryService.deleteMany(filter)
+      expect(deletedCount).toBe(1)
+    })
+
+    it('run a single IN (SELECT ...) statement instead of loading ids in memory', async (): Promise<void> => {
+      const queries: CapturedQuery[] = []
+      const logger = createCapturingLogger(queries)
       const testingModule = await Test.createTestingModule({
         imports: [
           TypeOrmModule.forRoot({ ...CONNECTION_OPTIONS, logging: 'all', logger }),

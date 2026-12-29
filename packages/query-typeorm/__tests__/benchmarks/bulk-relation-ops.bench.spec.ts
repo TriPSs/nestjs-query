@@ -6,9 +6,10 @@
 // and post-fix (subquery) implementations are able to run and be compared.
 import { Filter } from '@ptc-org/nestjs-query-core'
 import { performance } from 'node:perf_hooks'
-import { Column, DataSource, Entity, JoinColumn, Logger, ManyToOne, PrimaryGeneratedColumn, Repository } from 'typeorm'
+import { Column, DataSource, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, Repository } from 'typeorm'
 
 import { TypeOrmQueryService } from '../../src'
+import { CapturedQuery, createCapturingLogger } from '../common/capturing-logger'
 
 @Entity()
 class BenchRelation {
@@ -38,24 +39,6 @@ class BenchEntityService extends TypeOrmQueryService<BenchEntity> {
   }
 }
 
-interface CapturedQuery {
-  query: string
-  parameters: unknown[]
-}
-
-function createLogger(queries: CapturedQuery[]): Logger {
-  return {
-    logQuery: (query: string, parameters?: unknown[]): void => {
-      queries.push({ query, parameters: parameters ?? [] })
-    },
-    logQueryError: (): void => undefined,
-    logQuerySlow: (): void => undefined,
-    logSchemaBuild: (): void => undefined,
-    logMigration: (): void => undefined,
-    log: (): void => undefined
-  }
-}
-
 async function setup(size: number): Promise<{ dataSource: DataSource; service: BenchEntityService; queries: CapturedQuery[] }> {
   const queries: CapturedQuery[] = []
   const dataSource = new DataSource({
@@ -64,7 +47,7 @@ async function setup(size: number): Promise<{ dataSource: DataSource; service: B
     entities: [BenchEntity, BenchRelation],
     synchronize: true,
     logging: ['query'],
-    logger: createLogger(queries)
+    logger: createCapturingLogger(queries)
   })
   await dataSource.initialize()
 
