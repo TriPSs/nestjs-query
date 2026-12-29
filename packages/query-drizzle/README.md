@@ -29,9 +29,10 @@ your `defineRelations()` schema. Pass the same `relations` object to enable SQL
   Relations are verified by primary key (optionally scoped by `relationFilter`) before
   any write; junction inserts ignore existing pairs, which requires a unique constraint
   on the junction pair (a composite primary key — the standard junction table shape).
-- Not supported: writes on MySQL (drizzle's mysql builder has no `.returning()`; reads and
-  relation reads work — writes throw an explicit error), `countRelations`/`aggregateRelations`
-  on junction tables, composite foreign keys.
+- Not supported: entity writes on MySQL (`createOne`/`createMany`/`updateOne`/`updateMany`/`deleteOne`/`deleteMany`
+  throw an explicit error — drizzle's mysql builder has no `.returning()`; reads and relation mutations work), soft
+  delete (`useSoftDelete` rejects instead of deleting records permanently), `countRelations`/`aggregateRelations` on
+  junction tables, composite foreign keys.
 
 The Postgres test suite (`__tests__/drizzle-query.pg.spec.ts`) reuses the postgres
 service from `examples/docker-compose.yml` (port 5436) and skips automatically when no

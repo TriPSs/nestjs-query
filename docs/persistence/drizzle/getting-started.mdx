@@ -4,7 +4,7 @@ title: Getting Started
 
 The `@ptc-org/nestjs-query-drizzle` package provides an implementation of `@ptc-org/nestjs-query-core` [QueryService](../../concepts/services) for [Drizzle ORM](https://orm.drizzle.team/).
 
-Drizzle is schema-first: you declare your tables and relations with `drizzle-orm` and the adapter works on top of them. It supports SQLite, Postgres and MySQL (reads only on MySQL — see below).
+Drizzle is schema-first: you declare your tables and relations with `drizzle-orm` and the adapter works on top of them. It supports SQLite, Postgres and MySQL (entity writes are rejected on MySQL — see below).
 
 ## Installation
 
@@ -55,6 +55,7 @@ const relations = defineRelations({ users, tags, usersTags }, (r) => ({
 
 ## Not supported
 
-- Writes (`createOne`, `createMany`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`) on MySQL: drizzle's mysql builder has no `.returning()`, the adapter rejects them with an explicit error. Reads and relation reads work.
+- Entity writes (`createOne`, `createMany`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`) on MySQL: drizzle's mysql builder has no `.returning()`, the adapter rejects them with an explicit error. Reads and relation mutations work.
+- Soft delete (`useSoftDelete`): rejected with an explicit error instead of deleting records permanently.
 - `countRelations`/`aggregateRelations` on junction tables
 - Composite primary keys and composite foreign keys (rejected explicitly)

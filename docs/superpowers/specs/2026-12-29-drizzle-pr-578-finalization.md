@@ -36,9 +36,11 @@ gaps. This plan records what is fixed before the PR leaves draft.
 
 - `updateOne`/`deleteOne` apply `opts.filter` (`and(eq(pk), filter)`, 404 when no row),
   with service-level tests for the filtered and the excluded case (TDD).
-- Example module uses `aggregate: { enabled: true }`; the e2e run regenerates `schema.gql`.
+- The example module uses `aggregate: { enabled: true }`; the e2e run regenerates `schema.gql`.
 - A mysql write guard throws an explicit error instead of a TypeError; unit-tested with a
   `mysqlTable` (dialect detection needs no connection).
+- `useSoftDelete` is rejected with an explicit error instead of silently hard-deleting
+  (found by the finalization review).
 - Peer dep on core → `workspace:^`; package URLs → TriPSs; README/getting-started document
   the MySQL write gap and drop the POC wording.
 - PR body rewritten (it still described the POC phases that have since landed) and the PR

@@ -141,6 +141,21 @@ describe('DrizzleQueryService - CRUD', () => {
     expect(await service.count({})).toBe(1)
   })
 
+  it('deleteOne rejects when soft delete is requested instead of deleting permanently', async () => {
+    await service.createOne({ name: 'Ada', age: 36 })
+    await expect(service.deleteOne(1, { useSoftDelete: true })).rejects.toThrow(/Soft delete/)
+    expect(await service.count({})).toBe(1)
+  })
+
+  it('deleteMany rejects when soft delete is requested instead of deleting permanently', async () => {
+    await service.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: 45 }
+    ])
+    await expect(service.deleteMany({}, { useSoftDelete: true })).rejects.toThrow(/Soft delete/)
+    expect(await service.count({})).toBe(2)
+  })
+
   it('deleteMany deletes by filter and returns the deleted count', async () => {
     await service.createMany([
       { name: 'Ada', age: 36 },

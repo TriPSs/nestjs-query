@@ -5,6 +5,7 @@ import {
   AggregateResponse,
   Class,
   DeepPartial,
+  DeleteManyOptions,
   DeleteManyResponse,
   DeleteOneOptions,
   Filter,
@@ -259,6 +260,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
 
   async deleteOne(id: number | string, opts?: DeleteOneOptions<DTO>): Promise<DTO> {
     this.assertWriteSupport('deleteOne')
+    if (opts?.useSoftDelete) {
+      throw new Error('Soft delete is not supported by the drizzle adapter yet')
+    }
     const rows = await this.options.db.delete(this.options.table).where(this.byIdCondition(id, opts?.filter)).returning()
     if (!rows.length) {
       throw new NotFoundException(`Unable to find record with id ${id}`)
@@ -276,8 +280,11 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return and(...conditions) as SQL
   }
 
-  async deleteMany(filter: Filter<DTO>): Promise<DeleteManyResponse> {
+  async deleteMany(filter: Filter<DTO>, opts?: DeleteManyOptions<DTO>): Promise<DeleteManyResponse> {
     this.assertWriteSupport('deleteMany')
+    if (opts?.useSoftDelete) {
+      throw new Error('Soft delete is not supported by the drizzle adapter yet')
+    }
     let qb = this.options.db.delete(this.options.table)
     const where = this.buildWhere(filter)
     if (where) {
