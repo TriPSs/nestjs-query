@@ -224,8 +224,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return rows as DTO[]
   }
 
-  async updateOne(id: string | number, update: U, _opts?: UpdateOneOptions<DTO>): Promise<DTO> {
-    const rows = await this.options.db.update(this.options.table).set(update).where(eq(this.pk, id)).returning()
+  async updateOne(id: string | number, update: U, opts?: UpdateOneOptions<DTO>): Promise<DTO> {
+    const rows = await this.options.db
+      .update(this.options.table)
+      .set(update)
+      .where(this.byIdCondition(id, opts?.filter))
+      .returning()
     if (!rows.length) {
       throw new NotFoundException(`Unable to find record with id ${id}`)
     }
@@ -242,12 +246,22 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return { updatedCount: rows.length }
   }
 
-  async deleteOne(id: number | string, _opts?: DeleteOneOptions<DTO>): Promise<DTO> {
-    const rows = await this.options.db.delete(this.options.table).where(eq(this.pk, id)).returning()
+  async deleteOne(id: number | string, opts?: DeleteOneOptions<DTO>): Promise<DTO> {
+    const rows = await this.options.db.delete(this.options.table).where(this.byIdCondition(id, opts?.filter)).returning()
     if (!rows.length) {
       throw new NotFoundException(`Unable to find record with id ${id}`)
     }
     return rows[0] as DTO
+  }
+
+  /** The by-id condition, ANDed with the optional filter (the GraphQL resolvers pass the authorizer filter here). */
+  private byIdCondition(id: string | number, filter: Filter<DTO> | undefined): SQL {
+    const conditions = [eq(this.pk, id)]
+    const filterCondition = this.buildWhere(filter)
+    if (filterCondition) {
+      conditions.push(filterCondition)
+    }
+    return and(...conditions) as SQL
   }
 
   async deleteMany(filter: Filter<DTO>): Promise<DeleteManyResponse> {

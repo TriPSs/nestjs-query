@@ -120,6 +120,26 @@ describe('DrizzleQueryService - CRUD', () => {
     expect(await service.count({})).toBe(0)
   })
 
+  it('updateOne applies the filter option', async () => {
+    await service.createOne({ name: 'Ada', age: 36 })
+    const updated = await service.updateOne(1, { age: 37 }, { filter: { name: { eq: 'Ada' } } })
+    expect(updated.age).toBe(37)
+  })
+
+  it('updateOne rejects with NotFoundException when the filter excludes the record', async () => {
+    await service.createOne({ name: 'Ada', age: 36 })
+    await expect(service.updateOne(1, { age: 37 }, { filter: { name: { eq: 'Grace' } } })).rejects.toBeInstanceOf(
+      NotFoundException
+    )
+    expect(await service.count({ age: { eq: 36 } })).toBe(1)
+  })
+
+  it('deleteOne rejects with NotFoundException when the filter excludes the record', async () => {
+    await service.createOne({ name: 'Ada', age: 36 })
+    await expect(service.deleteOne(1, { filter: { name: { eq: 'Grace' } } })).rejects.toBeInstanceOf(NotFoundException)
+    expect(await service.count({})).toBe(1)
+  })
+
   it('deleteMany deletes by filter and returns the deleted count', async () => {
     await service.createMany([
       { name: 'Ada', age: 36 },
