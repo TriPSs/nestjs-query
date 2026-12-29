@@ -30,9 +30,10 @@ your `defineRelations()` schema. Pass the same `relations` object to enable SQL
   any write; junction inserts ignore existing pairs, which requires a unique constraint
   on the junction pair (a composite primary key — the standard junction table shape).
 - Supported: relation filters — a filter key that names a relation (fk, belongs-to or
-  junction) is applied as an `IN (SELECT ...)` subquery on reads, and nested relation
-  filters on relation reads/aggregates go through the relational query API. This is what
-  backs the GraphQL `@FilterableRelation`/`@FilterableCursorConnection` filters.
+  junction) is applied as an `IN (SELECT ...)` subquery on reads, recursively. On relation
+  reads the nested filter goes through the relational query API; on counts and aggregates
+  it is applied as a SQL subquery. This is what backs the GraphQL
+  `@FilterableRelation`/`@FilterableCursorConnection` filters.
 - Not supported: entity writes on MySQL (`createOne`/`createMany`/`updateOne`/`updateMany`/`deleteOne`/`deleteMany`
   throw an explicit error — drizzle's mysql builder has no `.returning()`; reads and relation mutations work), soft
   delete (`useSoftDelete` rejects instead of deleting records permanently), `countRelations`/`aggregateRelations` on

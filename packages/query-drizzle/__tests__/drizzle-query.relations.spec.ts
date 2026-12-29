@@ -486,6 +486,27 @@ describe('DrizzleQueryService - relation mutations', () => {
       expect(map.get(all[1])).toEqual([])
     })
 
+    it('filters through two relation levels', async () => {
+      const rows = await usersService.query({
+        filter: { todoItems: { user: { name: { eq: 'Ada' } } } },
+        sorting: [{ field: 'id', direction: SortDirection.ASC }]
+      })
+      expect(rows.map((u) => u.name)).toEqual(['Ada'])
+    })
+
+    it('filters a junction relation read through a nested relation', async () => {
+      const [ada, grace] = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+      await usersService.addRelations('tags', ada.id, [1])
+      await usersService.addRelations('tags', grace.id, [1, 2])
+
+      const map = await usersService.queryRelations(TagDto, 'tags', [ada, grace], {
+        filter: { users: { name: { eq: 'Ada' } } } as unknown as Filter<TagDto>
+      })
+      // both read tag 'red' (linked to Ada); grace's tag 'blue' (only linked to Grace) is filtered out
+      expect(map.get(ada)!.map((t) => t.name)).toEqual(['red'])
+      expect(map.get(grace)!.map((t) => t.name)).toEqual(['red'])
+    })
+
     it('counts relations with a nested relation filter', async () => {
       const all = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
       const map = await usersService.countRelations(TodoItemDto, 'todoItems', all, {
