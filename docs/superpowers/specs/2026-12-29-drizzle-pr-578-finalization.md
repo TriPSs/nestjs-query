@@ -41,6 +41,11 @@ gaps. This plan records what is fixed before the PR leaves draft.
   `mysqlTable` (dialect detection needs no connection).
 - `useSoftDelete` is rejected with an explicit error instead of silently hard-deleting
   (found by the finalization review).
+- Relation filters implemented (were the last undocumented parity gap): a filter key
+  naming a relation filters parent rows with an `IN (SELECT ...)` subquery (fk,
+  belongs-to and junction), recursively; nested relation filters on relation reads go
+  through the RQB v2 schema key of the target table. Unit tests in the relations spec
+  + 2 e2e tests mirroring the typeorm example.
 - Peer dep on core → `workspace:^`; package URLs → TriPSs; README/getting-started document
   the MySQL write gap and drop the POC wording.
 - PR body rewritten (it still described the POC phases that have since landed) and the PR
