@@ -8,7 +8,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fullstackhouse/nestjs-query.git",
+    "url": "git+https://github.com/TriPSs/nestjs-query.git",
     "directory": "packages/query-mikro-orm"
   },
   "license": "MIT",
