@@ -13,11 +13,12 @@ on:
           - alpha
 
       releaseAs:
-        description: Release as (Required if env = alpha)
-        required: false
-        default: patch
+        description: Release as (auto uses commits for prod and patch for alpha)
+        required: true
+        default: auto
         type: choice
         options:
+          - auto
           - major
           - minor
           - patch
@@ -63,8 +64,17 @@ jobs:
 
       - name: Release
         if: ${{ inputs.environment == 'prod' }}
-        run: yarn isox run workspace:version --prod
+        env:
+          RELEASE_AS: ${{ inputs.releaseAs }}
+        run: |
+          if [ "$RELEASE_AS" = auto ]; then
+            yarn isox run workspace:version --prod
+          else
+            yarn isox run workspace:version --prod --releaseAs="$RELEASE_AS"
+          fi
 
       - name: Release (Alpha)
         if: ${{ inputs.environment == 'alpha' }}
-        run: yarn isox run workspace:version --config=alpha --releaseAs=${{inputs.releaseAs}}
+        env:
+          RELEASE_AS: ${{ inputs.releaseAs == 'auto' && 'patch' || inputs.releaseAs }}
+        run: yarn isox run workspace:version --config=alpha --releaseAs="$RELEASE_AS"
