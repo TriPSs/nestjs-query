@@ -211,12 +211,21 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return rows.map((row) => this.convertAggregateRow(row, aggregate))
   }
 
+  /** drizzle's mysql builders have no `.returning()`; writes are SQLite and Postgres only for now. */
+  private assertWriteSupport(method: string): void {
+    if (this.dialect === 'mysql') {
+      throw new Error(`${method} is not supported on MySQL yet: drizzle's mysql builder has no .returning()`)
+    }
+  }
+
   async createOne(item: C): Promise<DTO> {
+    this.assertWriteSupport('createOne')
     const rows = await this.options.db.insert(this.options.table).values(item).returning()
     return rows[0] as DTO
   }
 
   async createMany(items: C[]): Promise<DTO[]> {
+    this.assertWriteSupport('createMany')
     if (!items.length) {
       return []
     }
@@ -225,6 +234,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   async updateOne(id: string | number, update: U, opts?: UpdateOneOptions<DTO>): Promise<DTO> {
+    this.assertWriteSupport('updateOne')
     const rows = await this.options.db
       .update(this.options.table)
       .set(update)
@@ -237,6 +247,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   async updateMany(update: U, filter: Filter<DTO>): Promise<UpdateManyResponse> {
+    this.assertWriteSupport('updateMany')
     let qb = this.options.db.update(this.options.table).set(update)
     const where = this.buildWhere(filter)
     if (where) {
@@ -247,6 +258,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   async deleteOne(id: number | string, opts?: DeleteOneOptions<DTO>): Promise<DTO> {
+    this.assertWriteSupport('deleteOne')
     const rows = await this.options.db.delete(this.options.table).where(this.byIdCondition(id, opts?.filter)).returning()
     if (!rows.length) {
       throw new NotFoundException(`Unable to find record with id ${id}`)
@@ -265,6 +277,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   async deleteMany(filter: Filter<DTO>): Promise<DeleteManyResponse> {
+    this.assertWriteSupport('deleteMany')
     let qb = this.options.db.delete(this.options.table)
     const where = this.buildWhere(filter)
     if (where) {

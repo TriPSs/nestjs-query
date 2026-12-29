@@ -2,9 +2,10 @@ import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { GroupBy, SortDirection, SortNulls } from '@ptc-org/nestjs-query-core'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { int, mysqlTable, varchar } from 'drizzle-orm/mysql-core'
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
-import { DrizzleQueryService } from '../src'
+import { type DrizzleDatabase, DrizzleQueryService } from '../src'
 
 const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -214,6 +215,18 @@ describe('DrizzleQueryService - CRUD', () => {
     const db = drizzle({ client: new Database(':memory:') })
     const svc = new DrizzleQueryService<{ a: number; b: number }>({ db, table: composite })
     await expect(svc.findById(1)).rejects.toThrow('single primary key column')
+  })
+
+  it('rejects writes on mysql with an explicit error', async () => {
+    const mysqlUsers = mysqlTable('mysql_users', {
+      id: int('id').autoincrement().primaryKey(),
+      name: varchar('name', { length: 50 }).notNull()
+    })
+    // the guard fires from the table dialect before any query runs, so no client is needed
+    const svc = new DrizzleQueryService<{ id: number; name: string }>({ db: {} as DrizzleDatabase, table: mysqlUsers })
+    await expect(svc.createOne({ name: 'Ada' })).rejects.toThrow(/MySQL/)
+    await expect(svc.updateMany({}, {})).rejects.toThrow(/MySQL/)
+    await expect(svc.deleteMany({})).rejects.toThrow(/MySQL/)
   })
 })
 
