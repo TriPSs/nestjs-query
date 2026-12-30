@@ -284,6 +284,29 @@ describe('DrizzleQueryService - relation mutations', () => {
       ).rejects.toThrow(/Unable to find all todoItems/)
     })
 
+    it('addRelations accepts a relation filter with a nested relation', async () => {
+      const ada = await findUser('Ada')
+      const grace = await findUser('Grace')
+      const [adaTodo] = await todosService.query({ filter: { title: { eq: 'Ada - one' } } })
+
+      await usersService.addRelations('todoItems', grace!.id, [adaTodo.id], {
+        relationFilter: { user: { name: { eq: 'Ada' } } }
+      })
+      expect(await todoTitlesOf(grace!)).toEqual(['Ada - one', 'Grace - one'])
+      expect(await todoTitlesOf(ada!)).toEqual(['Ada - two'])
+    })
+
+    it('addRelations rejects a nested relation filter that excludes the record', async () => {
+      const ada = await findUser('Ada')
+      const [adaTodo] = await todosService.query({ filter: { title: { eq: 'Ada - one' } } })
+
+      await expect(
+        usersService.addRelations('todoItems', ada!.id, [adaTodo.id], {
+          relationFilter: { user: { name: { eq: 'Grace' } } }
+        })
+      ).rejects.toThrow(/Unable to find all todoItems/)
+    })
+
     it('setRelations replaces the existing relations', async () => {
       const ada = await findUser('Ada')
       const grace = await findUser('Grace')

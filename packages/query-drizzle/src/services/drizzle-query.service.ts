@@ -84,8 +84,8 @@ export interface DrizzleQueryServiceOptions {
 
 /** How relation mutations reach the database, resolved from the `defineRelations()` output. */
 type RelationMutationPlan =
-  | { kind: 'fk'; table: unknown; fkColumn: Column; fkKey: string; targetTable: unknown }
-  | { kind: 'one'; fkColumn: Column; fkKey: string; targetTable: unknown }
+  | { kind: 'fk'; table: unknown; fkColumn: Column; fkKey: string; targetTable: unknown; targetTableName?: string }
+  | { kind: 'one'; fkColumn: Column; fkKey: string; targetTable: unknown; targetTableName?: string }
   | {
       kind: 'junction'
       table: unknown
@@ -94,6 +94,7 @@ type RelationMutationPlan =
       targetColumn: Column
       targetKey: string
       targetTable: unknown
+      targetTableName?: string
     }
 
 function isDefined<T>(value: T | undefined): value is T {
@@ -483,7 +484,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         sourceKey: this.columnKey(relation.throughTable, sourceColumn),
         targetColumn,
         targetKey: this.columnKey(relation.throughTable, targetColumn),
-        targetTable: relation.targetTable
+        targetTable: relation.targetTable,
+        targetTableName: relation.targetTableName
       }
     }
     if (relation.relationType === 'many') {
@@ -495,7 +497,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         table: relation.targetTable,
         fkColumn: relation.targetColumns[0],
         fkKey: this.columnKey(relation.targetTable, relation.targetColumns[0]),
-        targetTable: relation.targetTable
+        targetTable: relation.targetTable,
+        targetTableName: relation.targetTableName
       }
     }
     if (relation.sourceColumns.length !== 1) {
@@ -506,7 +509,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       kind: 'one',
       fkColumn: relation.sourceColumns[0],
       fkKey: this.columnKey(this.options.table, relation.sourceColumns[0]),
-      targetTable: relation.targetTable
+      targetTable: relation.targetTable,
+      targetTableName: relation.targetTableName
     }
   }
 
@@ -539,7 +543,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     const uniqueIds = [...new Set(relationIds)]
     const targetColumns = getTableColumns(plan.targetTable as never) as Columns
     const conditions = [inArray(this.tablePk(plan.targetTable), uniqueIds as never)]
-    const filterCondition = this.buildWhere(relationFilter, targetColumns)
+    const filterCondition = this.buildWhere(relationFilter, targetColumns, plan.targetTableName)
     if (filterCondition) {
       conditions.push(filterCondition)
     }
