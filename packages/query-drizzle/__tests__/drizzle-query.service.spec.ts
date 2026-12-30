@@ -244,7 +244,7 @@ describe('DrizzleQueryService - CRUD', () => {
     await expect(svc.deleteMany({})).rejects.toThrow(/MySQL/)
   })
 
-  it('rejects SortNulls on mysql with an explicit error', async () => {
+  it('rejects SortNulls on mysql with an explicit error', () => {
     const mysqlUsers = mysqlTable('mysql_users', {
       id: int('id').autoincrement().primaryKey(),
       name: varchar('name', { length: 50 }).notNull()

@@ -143,7 +143,10 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
   })
 
   it('groups aggregates by a date part on Postgres', async () => {
-    await usersService.createMany([{ name: 'Ada', age: 36 }, { name: 'Grace', age: 45 }])
+    await usersService.createMany([
+      { name: 'Ada', age: 36 },
+      { name: 'Grace', age: 45 }
+    ])
     const result = await usersService.aggregate(
       {},
       { count: [{ field: 'id', args: {} }], groupBy: [{ field: 'createdAt', args: { by: GroupBy.DAY } }] }
@@ -162,7 +165,9 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
     ])
     const matching = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, { filter: { title: { iLike: 'ada%' } } })
     expect(matching.map((t) => t.title)).toContain('Ada - Analytic Engine')
-    const notMatching = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, { filter: { title: { notILike: 'ada%' } } })
+    const notMatching = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, {
+      filter: { title: { notILike: 'ada%' } }
+    })
     expect(notMatching.map((t) => t.title)).toContain('Grace - Compiler')
     expect(notMatching.map((t) => t.title)).not.toContain('Ada - Analytic Engine')
   })

@@ -365,7 +365,10 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         if (relationIds.length) {
           toDetach.push(notInArray(this.tablePk(plan.table), [...new Set(relationIds)] as never))
         }
-        const blocked = await this.options.db.select({ id: this.tablePk(plan.table) }).from(plan.table).where(and(...toDetach))
+        const blocked = await this.options.db
+          .select({ id: this.tablePk(plan.table) })
+          .from(plan.table)
+          .where(and(...toDetach))
         if (blocked.length) {
           throw new Error(`setRelations cannot detach ${blocked.length} ${relationName}: the foreign key is NOT NULL`)
         }
@@ -462,6 +465,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       sourceColumns: Column[]
       targetColumns: Column[]
       targetTable: unknown
+      targetTableName?: string
       through?: { source?: { _?: { column?: Column } }[]; target?: { _?: { column?: Column } }[] }
       throughTable?: unknown
     }
@@ -792,7 +796,10 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
   }
 
   /** The column the parent values are matched against, and the own key holding those values, per relation kind. */
-  private fkRelation(relationName: string, method: string): {
+  private fkRelation(
+    relationName: string,
+    method: string
+  ): {
     filterColumn: Column
     targetTable: unknown
     targetTableName?: string
@@ -1074,7 +1081,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       // the rc.5 object form has no null placement; the function form receives the columns and the order operators
       return (fields, ops) =>
         sorting.map((s) => {
-          const order = s.direction === SortDirection.DESC ? ops.desc(fields[s.field as string]) : ops.asc(fields[s.field as string])
+          const order =
+            s.direction === SortDirection.DESC ? ops.desc(fields[s.field as string]) : ops.asc(fields[s.field as string])
           return s.nulls ? ops.sql`${order} ${ops.sql.raw(s.nulls)}` : order
         })
     }
@@ -1128,7 +1136,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
    * SQL condition for a relation filter key: the own key must appear in the related rows
    * matching the nested filter (IN-subquery), for fk, belongs-to and junction relations.
    */
-  private buildRelationFilterCondition(field: string, filter: Filter<any>, schemaKey: string | undefined, columns: Columns): SQL | undefined {
+  private buildRelationFilterCondition(
+    field: string,
+    filter: Filter<any>,
+    schemaKey: string | undefined,
+    columns: Columns
+  ): SQL | undefined {
     const relation = this.relationInfo(schemaKey ?? this.options.relationsKey, field)
     if (!relation) {
       return undefined
@@ -1195,11 +1208,11 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         return notInArray(column, value as never)
       case 'between': {
         const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
-        return between(column, lower as never, upper as never)
+        return between(column, lower, upper)
       }
       case 'notBetween': {
         const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
-        return notBetween(column, lower as never, upper as never)
+        return notBetween(column, lower, upper)
       }
       case 'like':
         return like(column, value as string)

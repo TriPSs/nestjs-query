@@ -612,10 +612,10 @@ describe('DrizzleQueryService - setRelations with a NOT NULL foreign key', () =>
     subTasks: { todoItem: r.one.todoItems({ from: r.subTasks.todoItemId, to: r.todoItems.id }) }
   }))
 
-  let todosService: DrizzleQueryService<{ id: number; title: string }>
+  let todosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
   let subTasksService: DrizzleQueryService<{ id: number; title: string; todoItemId: number }>
 
-  beforeEach(async () => {
+  beforeEach(() => {
     const client = new Database(':memory:')
     client.exec(`
       CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER, due_at TEXT);
@@ -661,6 +661,8 @@ describe('DrizzleQueryService - setRelations with a NOT NULL foreign key', () =>
 })
 
 describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
+  type TodoRow = { id: number; title: string; userId: number | null }
+
   let todosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
 
   beforeEach(async () => {
@@ -670,8 +672,18 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
       CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), due_at TEXT);
     `)
     const db = drizzle({ client, relations })
-    const usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users', relations })
-    todosService = new DrizzleQueryService<typeof todoItems.$inferSelect>({ db, table: todoItems, relationsKey: 'todoItems', relations })
+    const usersService = new DrizzleQueryService<typeof users.$inferSelect>({
+      db,
+      table: users,
+      relationsKey: 'users',
+      relations
+    })
+    todosService = new DrizzleQueryService<typeof todoItems.$inferSelect>({
+      db,
+      table: todoItems,
+      relationsKey: 'todoItems',
+      relations
+    })
 
     await usersService.createMany([{ name: 'Ada' }, { name: 'Grace' }])
     await todosService.createMany([
@@ -681,16 +693,16 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
     ])
   })
 
-  const todosById = async (): Promise<[Record<string, unknown>, Record<string, unknown>, Record<string, unknown>]> => {
+  const todosById = async (): Promise<[TodoRow, TodoRow, TodoRow]> => {
     const rows = await todosService.query({ sorting: [{ field: 'id', direction: SortDirection.ASC }] })
-    return rows as never
+    return rows as [TodoRow, TodoRow, TodoRow]
   }
 
   it('countRelations keys belongs-to counts by the foreign key, not the primary key', async () => {
     const [todo1, , todo3] = await todosById()
     // todo 1 -> user 1, todo 3 -> user 2: primary keys and foreign keys disagree on purpose
-    expect(await todosService.countRelations(UserDto, 'user', todo3 as never, {})).toBe(1)
-    const map = await todosService.countRelations(UserDto, 'user', [todo1, todo3] as never, {})
+    expect(await todosService.countRelations(UserDto, 'user', todo3, {})).toBe(1)
+    const map = await todosService.countRelations(UserDto, 'user', [todo1, todo3], {})
     expect(map.get(todo1)).toBe(1)
     expect(map.get(todo3)).toBe(1)
   })
@@ -702,13 +714,15 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
 
   it('aggregateRelations aggregates belongs-to relations per foreign key', async () => {
     const [todo1, , todo3] = await todosById()
-    const map = await todosService.aggregateRelations(
+    const map = (await todosService.aggregateRelations(
       UserDto,
       'user',
-      [todo1, todo3] as never,
+      [todo1, todo3],
       {},
-      { count: [{ field: 'id', args: {} }] }
-    )
+      {
+        count: [{ field: 'id', args: {} }]
+      }
+    )) as Map<TodoRow, { count: { id: number } }[]>
     expect(map.get(todo1)).toEqual([{ count: { id: 1 } }])
     expect(map.get(todo3)).toEqual([{ count: { id: 1 } }])
   })
