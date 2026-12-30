@@ -42,7 +42,7 @@
     "@nestjs/swagger": "^12.0.1",
     "@nestjs/typeorm": "^12.0.3",
     "class-validator": "0.15.1",
-    "mongoose": "9.12.3",
+    "mongoose": "9.13.5",
     "reflect-metadata": "^0.2.2",
     "sequelize": "6.37.8",
     "sequelize-typescript": "2.1.6",
