@@ -93,6 +93,12 @@ describe('DrizzleQueryService - read relations', () => {
     expect(map.get(all[1])).toHaveLength(1)
   })
 
+  it('queryRelations returns single rows for a belongs-to array on the fallback path', async () => {
+    const todos = await todosService.query({ filter: { title: { like: 'Ada%' } } })
+    const map = await todosService.queryRelations(UserDto, 'user', todos, {})
+    expect(map.get(todos[0])).toEqual([{ id: todos[0].userId, name: 'Ada' }])
+  })
+
   it('queryRelations honors SortNulls on relations', async () => {
     const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
     const last = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, {

@@ -643,7 +643,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
     const byPk = await this.relatedByPk(entities, relationName, config)
     return new Map(
-      entities.map((dto) => [dto, (byPk.get((dto as Record<string, unknown>)[this.pkName]) as Relation[] | undefined) ?? []])
+      entities.map((dto) => [dto, this.asRelatedRows<Relation>(byPk.get((dto as Record<string, unknown>)[this.pkName]))])
     )
   }
 
