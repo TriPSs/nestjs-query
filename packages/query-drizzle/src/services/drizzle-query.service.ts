@@ -1051,12 +1051,11 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         return { like: value }
       case 'notLike':
         return { notLike: value }
-      // shortcut: no cross-dialect ILIKE exists; LIKE is already case-insensitive for ASCII on SQLite/MySQL,
-      // use `ilike` here when Postgres support matters
+      // LIKE is already case-insensitive for ASCII on SQLite/MySQL; Postgres needs the ilike operators
       case 'iLike':
-        return { like: value }
+        return this.dialect === 'pg' ? { ilike: value } : { like: value }
       case 'notILike':
-        return { notLike: value }
+        return this.dialect === 'pg' ? { notIlike: value } : { notLike: value }
       default:
         throw new Error(`Unsupported filter operator: ${op}`)
     }

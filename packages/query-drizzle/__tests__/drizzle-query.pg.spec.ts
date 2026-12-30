@@ -153,4 +153,17 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
     const bucket = result[0].groupBy?.createdAt
     expect(new Date(bucket as string).toDateString()).toBe(new Date().toDateString())
   })
+
+  it('matches iLike case-insensitively on relation reads on Postgres', async () => {
+    const [ada] = await usersService.query({ filter: { name: { eq: 'Ada Lovelace' } } })
+    await todosService.createMany([
+      { title: 'Ada - Analytic Engine', userId: ada.id },
+      { title: 'Grace - Compiler', userId: ada.id }
+    ])
+    const matching = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, { filter: { title: { iLike: 'ada%' } } })
+    expect(matching.map((t) => t.title)).toContain('Ada - Analytic Engine')
+    const notMatching = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, { filter: { title: { notILike: 'ada%' } } })
+    expect(notMatching.map((t) => t.title)).toContain('Grace - Compiler')
+    expect(notMatching.map((t) => t.title)).not.toContain('Ada - Analytic Engine')
+  })
 })
