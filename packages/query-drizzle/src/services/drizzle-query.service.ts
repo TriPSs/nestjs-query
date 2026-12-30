@@ -4,6 +4,7 @@ import {
   AggregateQuery,
   AggregateResponse,
   Class,
+  CommonFieldComparisonBetweenType,
   DeepPartial,
   DeleteManyOptions,
   DeleteManyResponse,
@@ -996,10 +997,14 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         return { in: value }
       case 'notIn':
         return { notIn: value }
-      case 'between':
-        return { AND: [{ gte: (value as unknown[])[0] }, { lte: (value as unknown[])[1] }] }
-      case 'notBetween':
-        return { OR: [{ lt: (value as unknown[])[0] }, { gt: (value as unknown[])[1] }] }
+      case 'between': {
+        const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
+        return { AND: [{ gte: lower }, { lte: upper }] }
+      }
+      case 'notBetween': {
+        const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
+        return { OR: [{ lt: lower }, { gt: upper }] }
+      }
       case 'like':
         return { like: value }
       case 'notLike':
@@ -1135,12 +1140,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       case 'notIn':
         return notInArray(column, value as never)
       case 'between': {
-        const [minValue, maxValue] = value as [never, never]
-        return between(column, minValue, maxValue)
+        const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
+        return between(column, lower as never, upper as never)
       }
       case 'notBetween': {
-        const [minValue, maxValue] = value as [never, never]
-        return notBetween(column, minValue, maxValue)
+        const { lower, upper } = value as CommonFieldComparisonBetweenType<never>
+        return notBetween(column, lower as never, upper as never)
       }
       case 'like':
         return like(column, value as string)

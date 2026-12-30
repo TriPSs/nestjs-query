@@ -40,8 +40,8 @@ describe('DrizzleQueryService - filters', () => {
     ['is value', { name: { is: 'Hedy Lamarr' } }, ['Hedy Lamarr']],
     ['isNot null', { age: { isNot: null } }, ['Ada Lovelace', 'Grace Hopper']],
     ['isNot value', { name: { isNot: 'Hedy Lamarr' } }, ['Ada Lovelace', 'Grace Hopper']],
-    ['between', { age: { between: [37, 44] } }, []],
-    ['notBetween', { age: { notBetween: [37, 44] } }, ['Ada Lovelace', 'Grace Hopper']], // SQL semantics: NULL is excluded
+    ['between', { age: { between: { lower: 37, upper: 44 } } }, []],
+    ['notBetween', { age: { notBetween: { lower: 37, upper: 44 } } }, ['Ada Lovelace', 'Grace Hopper']], // SQL semantics: NULL is excluded
     ['like', { name: { like: 'Grace%' } }, ['Grace Hopper']],
     ['notLike', { name: { notLike: '%Hopper' } }, ['Ada Lovelace', 'Hedy Lamarr']],
     ['iLike', { name: { iLike: 'ada%' } }, ['Ada Lovelace']],
