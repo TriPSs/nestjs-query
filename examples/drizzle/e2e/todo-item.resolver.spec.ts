@@ -149,6 +149,24 @@ describe('TodoItemResolver (drizzle - e2e)', () => {
           expect(body.data.todoItems.edges).toHaveLength(3)
         }))
 
+    it(`should filter todo items with a between`, () =>
+      request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          operationName: null,
+          variables: {},
+          query: `{
+            todoItems(filter: { priority: { between: { lower: 2, upper: 4 } } }, sorting: [{ field: id, direction: ASC }]) {
+              ${edgeNodes(todoItemFields)}
+            }
+          }`
+        })
+        .expect(200)
+        .then(({ body }) => {
+          const { edges }: CursorConnectionType<TodoItemDTO> = body.data.todoItems
+          expect(edges.map((e) => e.node.id)).toEqual(['2', '3', '4'])
+        }))
+
     it(`should page and sort todo items`, () =>
       request(app.getHttpServer())
         .post('/graphql')
