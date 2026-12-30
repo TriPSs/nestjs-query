@@ -99,6 +99,12 @@ describe('DrizzleQueryService - read relations', () => {
     expect(map.get(todos[0])).toEqual([{ id: todos[0].userId, name: 'Ada' }])
   })
 
+  it('findRelation rejects a many-side relation with an explicit error', async () => {
+    const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
+    await expect(usersService.findRelation(TodoItemDto, 'todoItems', ada)).rejects.toThrow(/queryRelations/)
+    await expect(usersService.findRelation(TodoItemDto, 'todoItems', [ada])).rejects.toThrow(/queryRelations/)
+  })
+
   it('queryRelations honors SortNulls on relations', async () => {
     const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
     const last = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, {

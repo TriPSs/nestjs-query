@@ -606,11 +606,14 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     const config = this.relationsQueryConfig({ filter: opts?.filter }, this.relationsTargetKey(relationName))
     if (!Array.isArray(entities)) {
       const row = await this.fetchOwnRow(entities, relationName, config)
-      return (row?.[relationName] as Relation) ?? undefined
+      return this.singleRelatedRow<Relation>(row?.[relationName], relationName)
     }
     const byPk = await this.relatedByPk(entities, relationName, config)
     return new Map(
-      entities.map((dto) => [dto, (byPk.get((dto as Record<string, unknown>)[this.pkName]) as Relation) ?? undefined])
+      entities.map((dto) => [
+        dto,
+        this.singleRelatedRow<Relation>(byPk.get((dto as Record<string, unknown>)[this.pkName]), relationName)
+      ])
     )
   }
 
@@ -1098,6 +1101,13 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       return value as Relation[]
     }
     return value ? [value as Relation] : []
+  }
+
+  private singleRelatedRow<Relation extends object>(value: unknown, relationName: string): Relation | undefined {
+    if (Array.isArray(value)) {
+      throw new Error(`findRelation expects a single-row relation; use queryRelations for "${relationName}"`)
+    }
+    return (value as Relation) ?? undefined
   }
 
   protected buildWhere(filter: Filter<DTO> | undefined, columns: Columns = this.columns, schemaKey?: string): SQL | undefined {
