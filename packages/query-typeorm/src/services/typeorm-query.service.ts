@@ -424,7 +424,11 @@ export class TypeOrmQueryService<Entity extends ObjectLiteral>
 
     const queryBuilder = this.filterQueryBuilder.select({ filter })
     const escapedPk = queryBuilder.escape(primaryColumns[0].databaseName)
-    const subQuery = queryBuilder.distinct(true).select(`${queryBuilder.escape(queryBuilder.alias)}.${escapedPk} AS id`)
+    const subQuery = queryBuilder
+      .distinct(true)
+      .select(`${queryBuilder.escape(queryBuilder.alias)}.${escapedPk} AS id`)
+      // the entity-level default orderBy must not leak an ORDER BY into the derived table, rejected by SQL Server
+      .setOption('disable-global-order')
     // The derived table forces materialization, required by MySQL/MariaDB which cannot reference
     // the updated table in a subquery (ER_UPDATE_TABLE_USED); other drivers inline it
     return {

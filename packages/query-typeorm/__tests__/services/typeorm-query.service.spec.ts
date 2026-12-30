@@ -91,7 +91,7 @@ describe('TypeOrmQueryService', (): void => {
       const queryResult = await queryService.query({}, { withDeleted: true })
       const queriedPrimaryKeys = queryResult.map((e) => e.testEntityPk)
 
-      return expect(primaryKeys).toEqual(queriedPrimaryKeys)
+      return expect(queriedPrimaryKeys.sort()).toEqual(primaryKeys.sort())
     })
 
     describe('filter on relations', () => {
@@ -2249,12 +2249,21 @@ describe('TypeOrmQueryService', (): void => {
   describe('#isSoftDelete', (): void => {
     describe('#deleteMany', (): void => {
       it('should soft delete entities matching a relation filter', async (): Promise<void> => {
+        // soft delete is enabled through the service constructor, no per-call option
         const queryService = moduleRef.get(TestSoftDeleteEntityService)
-        const { deletedCount } = await queryService.deleteMany(
-          { softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } } },
-          { useSoftDelete: true }
-        )
+        const { deletedCount } = await queryService.deleteMany({
+          softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } }
+        })
         expect(deletedCount).toBe(5)
+        // the five matching rows must be soft deleted, not permanently removed
+        const remaining = await queryService.repo.find({ withDeleted: true })
+        expect(remaining).toHaveLength(10)
+        expect(
+          remaining
+            .filter((e) => e.deletedAt)
+            .map((e) => e.testEntityPk)
+            .sort()
+        ).toEqual(TEST_SOFT_DELETE_ENTITIES.slice(0, 5).map((e) => e.testEntityPk))
       })
 
       it('should soft delete entities matching a relation filter when enabled through options', async (): Promise<void> => {
@@ -2266,6 +2275,39 @@ describe('TypeOrmQueryService', (): void => {
           { useSoftDelete: true }
         )
         expect(deletedCount).toBe(5)
+        // the five matching rows must be soft deleted, not permanently removed
+        const remaining = await queryService.repo.find({ withDeleted: true })
+        expect(remaining).toHaveLength(10)
+        expect(
+          remaining
+            .filter((e) => e.deletedAt)
+            .map((e) => e.testEntityPk)
+            .sort()
+        ).toEqual(TEST_SOFT_DELETE_ENTITIES.slice(0, 5).map((e) => e.testEntityPk))
+      })
+
+      it('should not render the entity default ordering inside the bulk subquery', async (): Promise<void> => {
+        const queries: CapturedQuery[] = []
+        const logger = createCapturingLogger(queries)
+        const testingModule = await Test.createTestingModule({
+          imports: [
+            TypeOrmModule.forRoot({ ...CONNECTION_OPTIONS, logging: 'all', logger }),
+            TypeOrmModule.forFeature([TestSoftDeleteEntity, TestSoftDeleteRelation])
+          ],
+          providers: [TestSoftDeleteEntityService]
+        }).compile()
+        try {
+          const dataSource = testingModule.get(getDataSourceToken())
+          await refresh(dataSource)
+          const queryService = testingModule.get(TestSoftDeleteEntityService)
+          await queryService.deleteMany({ softDeleteRelation: { testEntityPk: { eq: 'soft-delete-active-relation' } } })
+          const executed = queries.filter((q) => q.query.replace(/\s+/g, ' ').includes('IN (SELECT id FROM ('))
+          expect(executed).toHaveLength(1)
+          // TestSoftDeleteEntity declares an entity-level orderBy, it must not leak into the derived table
+          expect(executed.every((q) => !/ORDER BY/i.test(q.query))).toBe(true)
+        } finally {
+          await testingModule.get(getDataSourceToken()).destroy()
+        }
       })
 
       it('should soft delete the entities matching the query', async () => {

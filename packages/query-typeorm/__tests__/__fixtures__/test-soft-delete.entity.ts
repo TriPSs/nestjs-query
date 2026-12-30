@@ -2,7 +2,7 @@ import { Column, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn 
 
 import { TestSoftDeleteRelation } from './test-soft-delete.relation'
 
-@Entity()
+@Entity({ orderBy: { testEntityPk: 'ASC' } })
 export class TestSoftDeleteEntity {
   @PrimaryColumn({ name: 'test_entity_pk' })
   testEntityPk!: string
