@@ -1061,9 +1061,22 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
   }
 
-  protected buildRelationsOrderBy(sorting: SortField<unknown>[] | undefined): Record<string, string> | undefined {
+  protected buildRelationsOrderBy(
+    sorting: SortField<unknown>[] | undefined
+  ):
+    | Record<string, string>
+    | ((fields: Record<string, Column>, ops: { sql: typeof sql; asc: typeof asc; desc: typeof desc }) => SQL[])
+    | undefined {
     if (!sorting?.length) {
       return undefined
+    }
+    if (sorting.some((s) => s.nulls)) {
+      // the rc.5 object form has no null placement; the function form receives the columns and the order operators
+      return (fields, ops) =>
+        sorting.map((s) => {
+          const order = s.direction === SortDirection.DESC ? ops.desc(fields[s.field as string]) : ops.asc(fields[s.field as string])
+          return s.nulls ? ops.sql`${order} ${ops.sql.raw(s.nulls)}` : order
+        })
     }
     return Object.fromEntries(sorting.map((s) => [s.field as string, s.direction === SortDirection.DESC ? 'desc' : 'asc']))
   }

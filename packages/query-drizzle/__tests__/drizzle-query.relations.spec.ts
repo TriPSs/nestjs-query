@@ -1,4 +1,4 @@
-import { Filter, SortDirection } from '@ptc-org/nestjs-query-core'
+import { Filter, SortDirection, SortNulls } from '@ptc-org/nestjs-query-core'
 import Database from 'better-sqlite3'
 import { defineRelations } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
@@ -14,7 +14,8 @@ const users = sqliteTable('users', {
 const todoItems = sqliteTable('todo_items', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   title: text('title').notNull(),
-  userId: integer('user_id').references(() => users.id)
+  userId: integer('user_id').references(() => users.id),
+  dueAt: text('due_at')
 })
 
 const relations = defineRelations({ users, todoItems }, (r) => ({
@@ -37,7 +38,7 @@ describe('DrizzleQueryService - read relations', () => {
     const client = new Database(':memory:')
     client.exec(`
       CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
-      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), due_at TEXT);
     `)
     const db = drizzle({ client, relations })
     usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users', relations })
@@ -50,7 +51,7 @@ describe('DrizzleQueryService - read relations', () => {
     const [ada, grace] = await usersService.createMany([{ name: 'Ada' }, { name: 'Grace' }])
     await todosService.createMany([
       { title: 'Ada - analytic engine', userId: ada.id },
-      { title: 'Ada - notes', userId: ada.id },
+      { title: 'Ada - notes', userId: ada.id, dueAt: '2026-01-02' },
       { title: 'Ada - zzz', userId: ada.id },
       { title: 'Grace - compiler', userId: grace.id }
     ])
@@ -92,6 +93,18 @@ describe('DrizzleQueryService - read relations', () => {
     expect(map.get(all[1])).toHaveLength(1)
   })
 
+  it('queryRelations honors SortNulls on relations', async () => {
+    const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
+    const last = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, {
+      sorting: [{ field: 'dueAt', direction: SortDirection.ASC, nulls: SortNulls.NULLS_LAST }]
+    })
+    expect(last.map((t) => t.title)).toEqual(['Ada - notes', 'Ada - analytic engine', 'Ada - zzz'])
+    const first = await usersService.queryRelations(TodoItemDto, 'todoItems', ada, {
+      sorting: [{ field: 'dueAt', direction: SortDirection.ASC, nulls: SortNulls.NULLS_FIRST }]
+    })
+    expect(first.map((t) => t.title)).toEqual(['Ada - analytic engine', 'Ada - zzz', 'Ada - notes'])
+  })
+
   it('countRelations counts relations for a single DTO', async () => {
     const [ada] = await usersService.query({ filter: { name: { eq: 'Ada' } } })
     expect(await usersService.countRelations(TodoItemDto, 'todoItems', ada, {})).toBe(3)
@@ -108,7 +121,7 @@ describe('DrizzleQueryService - read relations', () => {
     const client = new Database(':memory:')
     client.exec(`
       CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
-      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), due_at TEXT);
     `)
     const queries: string[] = []
     const db = drizzle({ client, relations, logger: { logQuery: (query) => queries.push(query) } })
@@ -225,7 +238,7 @@ describe('DrizzleQueryService - relation mutations', () => {
     const client = new Database(':memory:')
     client.exec(`
       CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
-      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), due_at TEXT);
       CREATE TABLE tags (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
       CREATE TABLE users_tags (user_id INTEGER NOT NULL REFERENCES users(id), tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY (user_id, tag_id));
     `)
@@ -605,7 +618,7 @@ describe('DrizzleQueryService - setRelations with a NOT NULL foreign key', () =>
   beforeEach(async () => {
     const client = new Database(':memory:')
     client.exec(`
-      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER);
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER, due_at TEXT);
       CREATE TABLE sub_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, todo_item_id INTEGER NOT NULL REFERENCES todo_items(id));
     `)
     const db = drizzle({ client, relations: subTaskRelations })
@@ -654,7 +667,7 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
     const client = new Database(':memory:')
     client.exec(`
       CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
-      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id), due_at TEXT);
     `)
     const db = drizzle({ client, relations })
     const usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users', relations })
