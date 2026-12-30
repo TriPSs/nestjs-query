@@ -685,7 +685,8 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return new Map(
       entities.map((dto) => [
         dto,
-        (byPk.get((dto as Record<string, unknown>)[this.pkName]) as unknown[] | undefined)?.length ?? 0
+        // a belongs-to RQB result is a single row, not an array: normalize before counting
+        this.asRelatedRows<Relation>(byPk.get((dto as Record<string, unknown>)[this.pkName])).length
       ])
     )
   }
@@ -1078,6 +1079,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       return undefined
     }
     if (sorting.some((s) => s.nulls)) {
+      if (this.dialect === 'mysql') {
+        throw new Error('SortNulls is not supported on MySQL yet')
+      }
       // the rc.5 object form has no null placement; the function form receives the columns and the order operators
       return (fields, ops) =>
         sorting.map((s) => {

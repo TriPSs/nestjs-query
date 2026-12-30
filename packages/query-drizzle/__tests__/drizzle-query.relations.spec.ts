@@ -664,6 +664,7 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
   type TodoRow = { id: number; title: string; userId: number | null }
 
   let todosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
+  let fallbackTodosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
 
   beforeEach(async () => {
     const client = new Database(':memory:')
@@ -683,6 +684,12 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
       table: todoItems,
       relationsKey: 'todoItems',
       relations
+    })
+    // the fallback path: same db, no `relations` option, counts load rows through the relational query API
+    fallbackTodosService = new DrizzleQueryService<typeof todoItems.$inferSelect>({
+      db,
+      table: todoItems,
+      relationsKey: 'todoItems'
     })
 
     await usersService.createMany([{ name: 'Ada' }, { name: 'Grace' }])
@@ -725,5 +732,13 @@ describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
     )) as Map<TodoRow, { count: { id: number } }[]>
     expect(map.get(todo1)).toEqual([{ count: { id: 1 } }])
     expect(map.get(todo3)).toEqual([{ count: { id: 1 } }])
+  })
+
+  it('countRelations falls back to load-and-count for belongs-to arrays without the relations option', async () => {
+    // the fallback service has no `relations` option: counts come from the relational query API rows
+    const [todo1, , todo3] = await todosById()
+    const map = await fallbackTodosService.countRelations(UserDto, 'user', [todo1, todo3], {})
+    expect(map.get(todo1)).toBe(1)
+    expect(map.get(todo3)).toBe(1)
   })
 })

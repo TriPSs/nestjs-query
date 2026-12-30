@@ -255,6 +255,11 @@ describe('DrizzleQueryService - CRUD', () => {
         { field: 'name', direction: SortDirection.ASC, nulls: SortNulls.NULLS_FIRST }
       ])
     ).toThrow(/MySQL/)
+    expect(() =>
+      (svc as unknown as { buildRelationsOrderBy: (s: unknown) => unknown }).buildRelationsOrderBy([
+        { field: 'name', direction: SortDirection.ASC, nulls: SortNulls.NULLS_FIRST }
+      ])
+    ).toThrow(/MySQL/)
   })
 })
 
