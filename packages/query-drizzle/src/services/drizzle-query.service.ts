@@ -882,7 +882,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     }
     if (this.dialect === 'pg') {
       const part = { [GroupBy.DAY]: 'day', [GroupBy.WEEK]: 'week', [GroupBy.MONTH]: 'month', [GroupBy.YEAR]: 'year' }[by]
-      return sql`date_trunc(${part}, ${column})`
+      // inlined literal: Postgres only matches GROUP BY expressions with identical text, and two bound
+      // params ($1/$2) would produce different texts for the same truncation
+      return sql`date_trunc(${sql.raw(`'${part}'`)}, ${column})`
     }
     if (this.dialect === 'mysql') {
       if (by === GroupBy.DAY) {

@@ -1,7 +1,7 @@
-import { SortDirection } from '@ptc-org/nestjs-query-core'
+import { GroupBy, SortDirection } from '@ptc-org/nestjs-query-core'
 import { defineRelations } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { integer, pgTable, serial, varchar } from 'drizzle-orm/pg-core'
+import { integer, pgTable, serial, timestamp, varchar } from 'drizzle-orm/pg-core'
 import { Pool } from 'pg'
 
 import { DrizzleQueryService } from '../src'
@@ -12,7 +12,8 @@ const PG_URL = process.env.DRIZZLE_PG_URL ?? 'postgres://nestjs_query@localhost:
 const users = pgTable('drizzle_test_users', {
   id: serial('id').primaryKey(),
   name: varchar('name').notNull(),
-  age: integer('age')
+  age: integer('age'),
+  createdAt: timestamp('created_at').notNull().defaultNow()
 })
 
 const todoItems = pgTable('drizzle_test_todo_items', {
@@ -49,7 +50,7 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
     await pool.query('DROP TABLE IF EXISTS drizzle_test_todo_items')
     await pool.query('DROP TABLE IF EXISTS drizzle_test_users')
     await pool.query(`
-      CREATE TABLE drizzle_test_users (id SERIAL PRIMARY KEY, name VARCHAR NOT NULL, age INTEGER);
+      CREATE TABLE drizzle_test_users (id SERIAL PRIMARY KEY, name VARCHAR NOT NULL, age INTEGER, created_at TIMESTAMP NOT NULL DEFAULT NOW());
       CREATE TABLE drizzle_test_todo_items (id SERIAL PRIMARY KEY, title VARCHAR NOT NULL, user_id INTEGER REFERENCES drizzle_test_users(id));
     `)
     const db = drizzle({ client: pool, relations })
@@ -139,5 +140,17 @@ describe.skipIf(!pgAvailable)('DrizzleQueryService - Postgres', () => {
     const all = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
     const map = await usersService.countRelations(TodoItemDto, 'todoItems', all, { title: { like: '%Ada%' } })
     expect(map.get(all[0])).toBe(2)
+  })
+
+  it('groups aggregates by a date part on Postgres', async () => {
+    await usersService.createMany([{ name: 'Ada', age: 36 }, { name: 'Grace', age: 45 }])
+    const result = await usersService.aggregate(
+      {},
+      { count: [{ field: 'id', args: {} }], groupBy: [{ field: 'createdAt', args: { by: GroupBy.DAY } }] }
+    )
+    expect(result).toHaveLength(1)
+    // the pg driver returns the truncated bucket as a Date at local midnight
+    const bucket = result[0].groupBy?.createdAt
+    expect(new Date(bucket as string).toDateString()).toBe(new Date().toDateString())
   })
 })
