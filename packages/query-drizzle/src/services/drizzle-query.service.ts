@@ -138,6 +138,15 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return this.pkEntry[1]
   }
 
+  /** The single primary-key column of a column set, or a clear error (same contract as `tablePk`). */
+  private pkFromColumns(columns: Columns): Column {
+    const pks = Object.values(columns).filter((column) => column.primary)
+    if (pks.length !== 1) {
+      throw new Error('Composite primary keys are not supported')
+    }
+    return pks[0]
+  }
+
   private get pkName(): string {
     return this.pkEntry[0]
   }
@@ -1081,7 +1090,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       }
       const column = columns[field]
       if (!column) {
-        const relationCondition = this.buildRelationFilterCondition(field, comparison as Filter<any>, schemaKey)
+        const relationCondition = this.buildRelationFilterCondition(field, comparison as Filter<any>, schemaKey, columns)
         if (!relationCondition) {
           throw new Error(`Unknown filter field: ${field}`)
         }
@@ -1101,7 +1110,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
    * SQL condition for a relation filter key: the own key must appear in the related rows
    * matching the nested filter (IN-subquery), for fk, belongs-to and junction relations.
    */
-  private buildRelationFilterCondition(field: string, filter: Filter<any>, schemaKey: string | undefined): SQL | undefined {
+  private buildRelationFilterCondition(field: string, filter: Filter<any>, schemaKey: string | undefined, columns: Columns): SQL | undefined {
     const relation = this.relationInfo(schemaKey ?? this.options.relationsKey, field)
     if (!relation) {
       return undefined
@@ -1122,14 +1131,14 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         .from(relation.throughTable)
         .innerJoin(relation.targetTable, eq(this.tablePk(relation.targetTable), targetColumn))
         .where(innerWhere)
-      return inArray(this.pk, subquery as unknown as SQL)
+      return inArray(this.pkFromColumns(columns), subquery as unknown as SQL)
     }
     if (relation.relationType === 'many') {
       if (relation.targetColumns.length !== 1) {
         throw new Error(`${field} filter does not support composite foreign keys yet`)
       }
       const subquery = this.options.db.select({ value: relation.targetColumns[0] }).from(relation.targetTable).where(innerWhere)
-      return inArray(this.pk, subquery as unknown as SQL)
+      return inArray(this.pkFromColumns(columns), subquery as unknown as SQL)
     }
     if (relation.sourceColumns.length !== 1) {
       throw new Error(`${field} filter does not support composite foreign keys yet`)

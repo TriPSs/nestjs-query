@@ -505,6 +505,29 @@ describe('DrizzleQueryService - relation mutations', () => {
       expect(rows.map((u) => u.name)).toEqual(['Ada'])
     })
 
+    it('filters through two levels ending in a one-to-many relation', async () => {
+      const rows = await todosService.query({
+        filter: { user: { todoItems: { title: { eq: 'Ada - one' } } } },
+        sorting: [{ field: 'id', direction: SortDirection.ASC }]
+      })
+      expect(rows.map((t) => t.title)).toEqual(['Ada - one', 'Ada - two'])
+    })
+
+    it('filters through two levels ending in a junction relation', async () => {
+      const ada = await findUser('Ada')
+      const grace = await findUser('Grace')
+      await usersService.addRelations('tags', ada!.id, [1])
+      await usersService.addRelations('tags', grace!.id, [1, 2])
+
+      const rows = await tagsService.query({
+        filter: { users: { todoItems: { title: { eq: 'Grace - one' } } } },
+        sorting: [{ field: 'id', direction: SortDirection.ASC }]
+      })
+      // 'Grace - one' belongs to user 2: both tags count Grace among their users.
+      // the ids are chosen so the tag pk (1, 2) never equals the user fk (2) — a wrong correlation shows.
+      expect(rows.map((t) => t.name)).toEqual(['red', 'blue'])
+    })
+
     it('filters a junction relation read through a nested relation', async () => {
       const [ada, grace] = await usersService.query({ filter: {}, sorting: [{ field: 'id', direction: SortDirection.ASC }] })
       await usersService.addRelations('tags', ada.id, [1])
