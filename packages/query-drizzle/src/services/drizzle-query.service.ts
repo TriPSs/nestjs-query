@@ -420,7 +420,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       await this.options.db
         .update(plan.table)
         .set({ [plan.fkKey]: null })
-        .where(inArray(this.tablePk(plan.table), relationIds as never))
+        .where(and(eq(plan.fkColumn, id as never), inArray(this.tablePk(plan.table), [...new Set(relationIds)] as never)))
     }
     return dto
   }

@@ -325,6 +325,17 @@ describe('DrizzleQueryService - relation mutations', () => {
       expect(await todoTitlesOf(ada!)).toEqual([])
     })
 
+    it('removeRelations leaves children of another parent untouched', async () => {
+      const ada = await findUser('Ada')
+      const grace = await findUser('Grace')
+      const [graceTodo] = await todosService.query({ filter: { title: { eq: 'Grace - one' } } })
+
+      await usersService.removeRelations('todoItems', ada!.id, [graceTodo.id])
+
+      expect(await todoTitlesOf(grace!)).toEqual(['Grace - one'])
+      expect(await todoTitlesOf(ada!)).toEqual(['Ada - one', 'Ada - two'])
+    })
+
     it('removeRelation clears a single relation', async () => {
       const ada = await findUser('Ada')
       const [first] = await todosService.query({ filter: { title: { eq: 'Ada - one' } } })
