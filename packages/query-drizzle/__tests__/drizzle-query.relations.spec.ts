@@ -600,3 +600,57 @@ describe('DrizzleQueryService - setRelations with a NOT NULL foreign key', () =>
     expect(after.todoItemId).toBe(todo1.id)
   })
 })
+
+describe('DrizzleQueryService - belongs-to counts and aggregates', () => {
+  let todosService: DrizzleQueryService<{ id: number; title: string; userId: number | null }>
+
+  beforeEach(async () => {
+    const client = new Database(':memory:')
+    client.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER REFERENCES users(id));
+    `)
+    const db = drizzle({ client, relations })
+    const usersService = new DrizzleQueryService<typeof users.$inferSelect>({ db, table: users, relationsKey: 'users', relations })
+    todosService = new DrizzleQueryService<typeof todoItems.$inferSelect>({ db, table: todoItems, relationsKey: 'todoItems', relations })
+
+    await usersService.createMany([{ name: 'Ada' }, { name: 'Grace' }])
+    await todosService.createMany([
+      { title: 'Ada - one', userId: 1 },
+      { title: 'Ada - two', userId: 1 },
+      { title: 'Grace - one', userId: 2 }
+    ])
+  })
+
+  const todosById = async (): Promise<[Record<string, unknown>, Record<string, unknown>, Record<string, unknown>]> => {
+    const rows = await todosService.query({ sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+    return rows as never
+  }
+
+  it('countRelations keys belongs-to counts by the foreign key, not the primary key', async () => {
+    const [todo1, , todo3] = await todosById()
+    // todo 1 -> user 1, todo 3 -> user 2: primary keys and foreign keys disagree on purpose
+    expect(await todosService.countRelations(UserDto, 'user', todo3 as never, {})).toBe(1)
+    const map = await todosService.countRelations(UserDto, 'user', [todo1, todo3] as never, {})
+    expect(map.get(todo1)).toBe(1)
+    expect(map.get(todo3)).toBe(1)
+  })
+
+  it('countRelations returns 0 for a null foreign key', async () => {
+    const floating = await todosService.createOne({ title: 'floating', userId: null })
+    expect(await todosService.countRelations(UserDto, 'user', floating, {})).toBe(0)
+  })
+
+  it('aggregateRelations aggregates belongs-to relations per foreign key', async () => {
+    const [todo1, , todo3] = await todosById()
+    const map = await todosService.aggregateRelations(
+      UserDto,
+      'user',
+      [todo1, todo3] as never,
+      {},
+      { count: [{ field: 'id', args: {} }] }
+    )
+    expect(map.get(todo1)).toEqual([{ count: { id: 1 } }])
+    expect(map.get(todo3)).toEqual([{ count: { id: 1 } }])
+  })
+})

@@ -697,22 +697,22 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     filter: Filter<Relation>,
     aggregate: AggregateQuery<Relation>
   ): Promise<Map<DTO, AggregateResponse<Relation>[]> | AggregateResponse<Relation>[]> {
-    const { fkColumn, targetTable, targetTableName } = this.fkRelation(relationName, 'aggregateRelations')
+    const { filterColumn, targetTable, targetTableName, sourceKey } = this.fkRelation(relationName, 'aggregateRelations')
     const targetColumns = getTableColumns(targetTable as never) as Columns
     const ids = Array.isArray(dto)
-      ? dto.map((d) => (d as Record<string, unknown>)[this.pkName])
-      : [(dto as Record<string, unknown>)[this.pkName]]
-    const conditions = [inArray(fkColumn, ids as never)]
+      ? dto.map((d) => (d as Record<string, unknown>)[sourceKey])
+      : [(dto as Record<string, unknown>)[sourceKey]]
+    const conditions = [inArray(filterColumn, ids as never)]
     const filterCondition = this.buildWhere(filter as Filter<any>, targetColumns, targetTableName)
     if (filterCondition) {
       conditions.push(filterCondition)
     }
-    const selects = { fk: fkColumn, ...this.buildAggregateSelect(aggregate, targetColumns) }
+    const selects = { fk: filterColumn, ...this.buildAggregateSelect(aggregate, targetColumns) }
     let qb = this.options.db
       .select(selects)
       .from(targetTable)
       .where(and(...conditions))
-    qb = qb.groupBy(fkColumn, ...this.buildGroupByChunks(aggregate, targetColumns))
+    qb = qb.groupBy(filterColumn, ...this.buildGroupByChunks(aggregate, targetColumns))
     const rows = (await qb) as Record<string, unknown>[]
     if (!Array.isArray(dto)) {
       return rows.map((row) => this.convertAggregateRow(row, aggregate))
@@ -723,7 +723,7 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
       list.push(this.convertAggregateRow(row, aggregate))
       byFk.set(row.fk, list)
     }
-    return new Map(dto.map((d) => [d, byFk.get((d as Record<string, unknown>)[this.pkName]) ?? []]))
+    return new Map(dto.map((d) => [d, byFk.get((d as Record<string, unknown>)[sourceKey]) ?? []]))
   }
 
   /** Counts related rows with a grouped SQL COUNT, derived from the relations schema. */
@@ -736,34 +736,27 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (!relation) {
       return undefined
     }
-    if (relation.through || relation.throughTable) {
-      throw new Error('countRelations does not support many-to-many (junction table) relations yet')
-    }
-    if (relation.targetColumns.length !== 1) {
-      throw new Error('countRelations does not support composite foreign keys yet')
-    }
-
-    const targetColumn = relation.targetColumns[0]
+    const { filterColumn, targetTable, targetTableName, sourceKey } = this.fkRelation(relationName, 'countRelations')
     const ids = Array.isArray(entities)
-      ? entities.map((dto) => (dto as Record<string, unknown>)[this.pkName])
-      : [(entities as Record<string, unknown>)[this.pkName]]
-    const conditions = [inArray(targetColumn, ids as never)]
-    const filterCondition = this.buildWhere(filter, getTableColumns(relation.targetTable as never), relation.targetTableName)
+      ? entities.map((dto) => (dto as Record<string, unknown>)[sourceKey])
+      : [(entities as Record<string, unknown>)[sourceKey]]
+    const conditions = [inArray(filterColumn, ids as never)]
+    const filterCondition = this.buildWhere(filter, getTableColumns(targetTable as never), targetTableName)
     if (filterCondition) {
       conditions.push(filterCondition)
     }
 
     const rows = await this.options.db
-      .select({ key: targetColumn, value: count() })
-      .from(relation.targetTable)
+      .select({ key: filterColumn, value: count() })
+      .from(targetTable)
       .where(and(...conditions))
-      .groupBy(targetColumn)
+      .groupBy(filterColumn)
     const counts = new Map<unknown, number>(rows.map((row: { key: unknown; value: unknown }) => [row.key, Number(row.value)]))
 
     if (!Array.isArray(entities)) {
-      return counts.get((entities as Record<string, unknown>)[this.pkName]) ?? 0
+      return counts.get((entities as Record<string, unknown>)[sourceKey]) ?? 0
     }
-    return new Map(entities.map((dto) => [dto, counts.get((dto as Record<string, unknown>)[this.pkName]) ?? 0]))
+    return new Map(entities.map((dto) => [dto, counts.get((dto as Record<string, unknown>)[sourceKey]) ?? 0]))
   }
 
   /** Internal shape of a relation definition in the `defineRelations()` output (rc.5). */
@@ -785,8 +778,13 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     return schema?.[schemaKey as string]?.relations?.[relationName]
   }
 
-  /** Resolves an FK-based relation from the schema, rejecting the shapes SQL cannot express yet. */
-  private fkRelation(relationName: string, method: string): { fkColumn: Column; targetTable: unknown; targetTableName?: string } {
+  /** The column the parent values are matched against, and the own key holding those values, per relation kind. */
+  private fkRelation(relationName: string, method: string): {
+    filterColumn: Column
+    targetTable: unknown
+    targetTableName?: string
+    sourceKey: string
+  } {
     const relation = this.relationInfo(this.options.relationsKey, relationName)
     if (!relation) {
       throw new Error('The relations schema is required: pass the defineRelations() output to the service')
@@ -794,10 +792,28 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
     if (relation.through || relation.throughTable) {
       throw new Error(`${method} does not support many-to-many (junction table) relations yet`)
     }
-    if (relation.targetColumns.length !== 1) {
+    if (relation.relationType === 'many') {
+      if (relation.targetColumns.length !== 1) {
+        throw new Error(`${method} does not support composite foreign keys yet`)
+      }
+      // one-to-many: the own primary key is the parent value, the children carry the fk
+      return {
+        filterColumn: relation.targetColumns[0],
+        targetTable: relation.targetTable,
+        targetTableName: relation.targetTableName,
+        sourceKey: this.pkName
+      }
+    }
+    if (relation.sourceColumns.length !== 1) {
       throw new Error(`${method} does not support composite foreign keys yet`)
     }
-    return { fkColumn: relation.targetColumns[0], targetTable: relation.targetTable, targetTableName: relation.targetTableName }
+    // belongs-to: the own fk holds the target pk; match the target pk against those values
+    return {
+      filterColumn: this.tablePk(relation.targetTable),
+      targetTable: relation.targetTable,
+      targetTableName: relation.targetTableName,
+      sourceKey: this.columnKey(this.options.table, relation.sourceColumns[0])
+    }
   }
 
   /** Builds the select object for an aggregate query, keyed like the TypeORM adapter (`COUNT_field`, `GROUP_BY_field`). */
