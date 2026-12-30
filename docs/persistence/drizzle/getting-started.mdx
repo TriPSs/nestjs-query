@@ -57,6 +57,7 @@ const relations = defineRelations({ users, tags, usersTags }, (r) => ({
 ## Not supported
 
 - Entity writes (`createOne`, `createMany`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`) on MySQL: drizzle's mysql builder has no `.returning()`, the adapter rejects them with an explicit error. Reads and relation mutations work.
+- Explicit null placement (`SortNulls`) on MySQL reads: MySQL has no `NULLS FIRST`/`NULLS LAST` clause, the adapter rejects those sorts with an explicit error.
 - Soft delete (`useSoftDelete`): rejected with an explicit error instead of deleting records permanently.
 - `countRelations`/`aggregateRelations` on junction tables
 - Composite primary keys and composite foreign keys (rejected explicitly)

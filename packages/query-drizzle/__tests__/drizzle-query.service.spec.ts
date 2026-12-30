@@ -243,6 +243,19 @@ describe('DrizzleQueryService - CRUD', () => {
     await expect(svc.updateMany({}, {})).rejects.toThrow(/MySQL/)
     await expect(svc.deleteMany({})).rejects.toThrow(/MySQL/)
   })
+
+  it('rejects SortNulls on mysql with an explicit error', async () => {
+    const mysqlUsers = mysqlTable('mysql_users', {
+      id: int('id').autoincrement().primaryKey(),
+      name: varchar('name', { length: 50 }).notNull()
+    })
+    const svc = new DrizzleQueryService<{ id: number; name: string }>({ db: {} as DrizzleDatabase, table: mysqlUsers })
+    expect(() =>
+      (svc as unknown as { buildOrderBy: (s: unknown) => unknown }).buildOrderBy([
+        { field: 'name', direction: SortDirection.ASC, nulls: SortNulls.NULLS_FIRST }
+      ])
+    ).toThrow(/MySQL/)
+  })
 })
 
 describe('DrizzleQueryService - aggregate group by date', () => {

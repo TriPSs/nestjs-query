@@ -1216,6 +1216,9 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
 
   protected buildOrderBy(sorting: SortField<DTO>[] | undefined): SQL[] {
     return (sorting ?? []).map((s) => {
+      if (s.nulls && this.dialect === 'mysql') {
+        throw new Error('SortNulls is not supported on MySQL yet')
+      }
       const column = this.columns[s.field as string]
       if (!column) {
         throw new Error(`Unknown sort field: ${String(s.field)}`)
