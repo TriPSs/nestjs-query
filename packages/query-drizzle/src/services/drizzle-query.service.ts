@@ -350,12 +350,17 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         .set({ [plan.fkKey]: relationIds.length ? relationIds[0] : null })
         .where(eq(this.pk, id))
     } else {
-      if (relationIds.length) {
-        await this.options.db
-          .update(plan.table)
-          .set({ [plan.fkKey]: id })
-          .where(inArray(this.tablePk(plan.table), relationIds as never))
+      if (plan.fkColumn.notNull) {
+        const toDetach = [eq(plan.fkColumn, id as never)]
+        if (relationIds.length) {
+          toDetach.push(notInArray(this.tablePk(plan.table), [...new Set(relationIds)] as never))
+        }
+        const blocked = await this.options.db.select({ id: this.tablePk(plan.table) }).from(plan.table).where(and(...toDetach))
+        if (blocked.length) {
+          throw new Error(`setRelations cannot detach ${blocked.length} ${relationName}: the foreign key is NOT NULL`)
+        }
       }
+      // null the omitted children FIRST: a constraint failure then happens before any reassignment
       const conditions = [eq(plan.fkColumn, id as never)]
       if (relationIds.length) {
         conditions.push(notInArray(this.tablePk(plan.table), [...new Set(relationIds)] as never))
@@ -364,6 +369,12 @@ export class DrizzleQueryService<DTO extends object, C = DeepPartial<DTO>, U = D
         .update(plan.table)
         .set({ [plan.fkKey]: null })
         .where(and(...conditions))
+      if (relationIds.length) {
+        await this.options.db
+          .update(plan.table)
+          .set({ [plan.fkKey]: id })
+          .where(inArray(this.tablePk(plan.table), relationIds as never))
+      }
     }
     return dto
   }

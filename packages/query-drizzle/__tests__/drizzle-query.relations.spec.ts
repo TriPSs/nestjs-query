@@ -538,3 +538,65 @@ describe('DrizzleQueryService - relation mutations', () => {
     })
   })
 })
+
+describe('DrizzleQueryService - setRelations with a NOT NULL foreign key', () => {
+  const subTasks = sqliteTable('sub_tasks', {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    title: text('title').notNull(),
+    todoItemId: integer('todo_item_id')
+      .notNull()
+      .references(() => todoItems.id)
+  })
+
+  const subTaskRelations = defineRelations({ todoItems, subTasks }, (r) => ({
+    todoItems: { subTasks: r.many.subTasks() },
+    subTasks: { todoItem: r.one.todoItems({ from: r.subTasks.todoItemId, to: r.todoItems.id }) }
+  }))
+
+  let todosService: DrizzleQueryService<{ id: number; title: string }>
+  let subTasksService: DrizzleQueryService<{ id: number; title: string; todoItemId: number }>
+
+  beforeEach(async () => {
+    const client = new Database(':memory:')
+    client.exec(`
+      CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user_id INTEGER);
+      CREATE TABLE sub_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, todo_item_id INTEGER NOT NULL REFERENCES todo_items(id));
+    `)
+    const db = drizzle({ client, relations: subTaskRelations })
+    todosService = new DrizzleQueryService<{ id: number; title: string }>({
+      db,
+      table: todoItems,
+      relationsKey: 'todoItems',
+      relations: subTaskRelations
+    })
+    subTasksService = new DrizzleQueryService<{ id: number; title: string; todoItemId: number }>({
+      db,
+      table: subTasks,
+      relationsKey: 'subTasks',
+      relations: subTaskRelations
+    })
+  })
+
+  it('rejects instead of partially applying when children must be detached', async () => {
+    const todo1 = await todosService.createOne({ title: 'todo 1' })
+    const todo2 = await todosService.createOne({ title: 'todo 2' })
+    await subTasksService.createOne({ title: 's1', todoItemId: todo1.id })
+    const s2 = await subTasksService.createOne({ title: 's2', todoItemId: todo2.id })
+
+    await expect(todosService.setRelations('subTasks', todo1.id, [s2.id])).rejects.toThrow(/NOT NULL/)
+
+    // nothing moved: the reassignment must not survive the rejected replacement
+    const rows = await subTasksService.query({ sorting: [{ field: 'id', direction: SortDirection.ASC }] })
+    expect(rows.map((r) => r.todoItemId)).toEqual([todo1.id, todo2.id])
+  })
+
+  it('succeeds when the new list keeps every current child', async () => {
+    const todo1 = await todosService.createOne({ title: 'todo 1' })
+    const s1 = await subTasksService.createOne({ title: 's1', todoItemId: todo1.id })
+
+    await todosService.setRelations('subTasks', todo1.id, [s1.id])
+
+    const [after] = await subTasksService.query({})
+    expect(after.todoItemId).toBe(todo1.id)
+  })
+})
