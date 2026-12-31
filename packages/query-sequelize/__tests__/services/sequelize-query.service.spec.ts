@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 import { InjectModel, SequelizeModule } from '@nestjs/sequelize'
 import { Test, TestingModule } from '@nestjs/testing'
-import { DeepPartial } from '@ptc-org/nestjs-query-core'
+import { ok as assert } from 'node:assert'
 import { ModelCtor, Sequelize } from 'sequelize-typescript'
 
 import { SequelizeQueryService } from '../../src'
@@ -407,6 +407,7 @@ describe('SequelizeQueryService', (): void => {
       describe('oneToMany', () => {
         it('set the relation to null', async () => {
           const relation = PLAIN_TEST_RELATIONS[0]
+          assert(relation.testEntityId)
           const queryService = moduleRef.get(TestEntityService)
           const count = await queryService.count({
             testRelations: {
@@ -818,6 +819,7 @@ describe('SequelizeQueryService', (): void => {
         const queryService = moduleRef.get(TestEntityService)
         const queryResult = await queryService.findRelation(TestRelation, 'oneTestRelation', entity)
 
+        assert(queryResult)
         expect(queryResult.get({ plain: true })).toEqual(PLAIN_TEST_RELATIONS[0])
       })
 
@@ -827,6 +829,7 @@ describe('SequelizeQueryService', (): void => {
         const queryResult1 = await queryService.findRelation(TestRelation, 'oneTestRelation', entity, {
           filter: { relationName: { eq: PLAIN_TEST_RELATIONS[0].relationName } }
         })
+        assert(queryResult1)
         expect(queryResult1.get({ plain: true })).toEqual(PLAIN_TEST_RELATIONS[0])
 
         const queryResult2 = await queryService.findRelation(TestRelation, 'oneTestRelation', entity, {
@@ -1018,6 +1021,7 @@ describe('SequelizeQueryService', (): void => {
       expect(queryResult).toEqual(expect.objectContaining(entity))
 
       const relation = await queryService.findRelation(TestRelation, 'oneTestRelation', entity)
+      assert(relation)
       expect(relation.testRelationPk).toBe(PLAIN_TEST_RELATIONS[1].testRelationPk)
     })
 
@@ -1149,6 +1153,7 @@ describe('SequelizeQueryService', (): void => {
     describe('manyToOne', () => {
       it('set the relation to null', async () => {
         const relation = PLAIN_TEST_RELATIONS[0] as TestRelation
+        assert(relation.testEntityId)
         const queryService = moduleRef.get(TestRelationService)
         const queryResult = await queryService.removeRelation(
           'testEntity',
@@ -1164,6 +1169,7 @@ describe('SequelizeQueryService', (): void => {
       describe('with modify options', () => {
         it('should throw an error if the entity is not found with the id and provided filter', async () => {
           const relation = PLAIN_TEST_RELATIONS[0]
+          assert(relation.testEntityId)
           const queryService = moduleRef.get(TestRelationService)
           return expect(
             queryService.removeRelation('testEntity', relation.testRelationPk, PLAIN_TEST_ENTITIES[1].testEntityPk, {
@@ -1174,6 +1180,7 @@ describe('SequelizeQueryService', (): void => {
 
         it('should throw an error if the relations are not found with the relationIds and provided filter', async () => {
           const relation = PLAIN_TEST_RELATIONS[0]
+          assert(relation.testEntityId)
           const queryService = moduleRef.get(TestRelationService)
           return expect(
             queryService.removeRelation('testEntity', relation.testRelationPk, PLAIN_TEST_ENTITIES[0].testEntityPk, {
@@ -1310,7 +1317,7 @@ describe('SequelizeQueryService', (): void => {
       await truncate(moduleRef.get(Sequelize))
       const queryService = moduleRef.get(TestEntityService)
       const entities = PLAIN_TEST_ENTITIES.map((pe) => TestEntity.build(pe))
-      const created = await queryService.createMany(entities as DeepPartial<TestEntity>[])
+      const created = await queryService.createMany(entities)
       expect(created.map((c) => c.get({ plain: true }))).toEqual(PLAIN_TEST_ENTITIES)
     })
 
@@ -1340,10 +1347,10 @@ describe('SequelizeQueryService', (): void => {
 
     it('call save on the repo with an instance of the entity when passed an instance', async () => {
       await truncate(moduleRef.get(Sequelize))
-      const entity = PLAIN_TEST_ENTITIES[0]
+      const entity = TestEntity.build(PLAIN_TEST_ENTITIES[0])
       const queryService = moduleRef.get(TestEntityService)
-      const created = await queryService.createOne(entity as DeepPartial<TestEntity>)
-      expect(created).toEqual(expect.objectContaining(entity))
+      const created = await queryService.createOne(entity)
+      expect(created.get({ plain: true })).toEqual(PLAIN_TEST_ENTITIES[0])
     })
 
     it('should reject if the entity contains an id', async () => {
@@ -1439,6 +1446,29 @@ describe('SequelizeQueryService', (): void => {
   })
 
   describe('#updateOne', () => {
+    it('only applies changed attributes when updating with a model instance', async () => {
+      const queryService = moduleRef.get(TestEntityService)
+      const original = PLAIN_TEST_ENTITIES[0]
+      const update = await queryService.getById(original.testEntityPk)
+      update.stringType = 'updated'
+      await queryService.updateOne(original.testEntityPk, { boolType: !original.boolType })
+
+      const updated = await queryService.updateOne(original.testEntityPk, update)
+
+      expect(updated.get({ plain: true })).toEqual({ ...original, stringType: 'updated', boolType: !original.boolType })
+    })
+
+    it('does not overwrite newer values when updating with an unchanged model instance', async () => {
+      const queryService = moduleRef.get(TestEntityService)
+      const original = PLAIN_TEST_ENTITIES[0]
+      const update = await queryService.getById(original.testEntityPk)
+      await queryService.updateOne(original.testEntityPk, { stringType: 'newer' })
+
+      const updated = await queryService.updateOne(original.testEntityPk, update)
+
+      expect(updated.stringType).toBe('newer')
+    })
+
     it('update the entity', async () => {
       const queryService = moduleRef.get(TestEntityService)
       const updated = await queryService.updateOne(PLAIN_TEST_ENTITIES[0].testEntityPk, { stringType: 'updated' })

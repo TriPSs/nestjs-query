@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common'
 import { AggregateQuery, AggregateQueryField, AggregateResponse } from '@ptc-org/nestjs-query-core'
-import { camelCase } from 'camel-case'
 import { Document } from 'mongoose'
 
 import { getSchemaKey } from './helpers'
@@ -13,7 +12,7 @@ enum AggregateFuncs {
   MIN = 'min'
 }
 
-type Aggregate = Record<string, Record<string, unknown>>
+type Aggregate = Record<string, Record<string, unknown> | null>
 type Group = { _id: Record<string, string> | null }
 export type MongooseGroupAndAggregate = Aggregate & Group
 
@@ -42,7 +41,9 @@ export class AggregateBuilder<Entity extends Document> {
         throw new Error('Unknown aggregate column encountered.')
       }
       const [matchedFunc, matchedFieldName] = matchResult.slice(1)
-      const aggFunc = camelCase(matchedFunc.toLowerCase()) as keyof AggregateResponse<Entity>
+      const aggFunc = (
+        matchedFunc.toLowerCase() === 'group_by' ? 'groupBy' : matchedFunc.toLowerCase()
+      ) as keyof AggregateResponse<Entity>
       const fieldName = matchedFieldName as keyof Entity
       const aggResult = agg[aggFunc] || {}
       return {

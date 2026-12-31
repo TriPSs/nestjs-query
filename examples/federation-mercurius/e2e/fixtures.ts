@@ -1,3 +1,4 @@
+import { Type } from '@nestjs/common'
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
 import { spawn } from 'child_process'
@@ -19,7 +20,7 @@ export interface TestApplications {
 
 // Subgraphs run as child processes: GraphQL type metadata is process-wide and the federated
 // `User` type is declared by both subgraphs (real DTO on the user side, reference stub on the
-// todo-item side), so they cannot share the jest module registry.
+// todo-item side), so they cannot share the vitest module registry.
 const REPO_ROOT = path.resolve(__dirname, '../../..')
 
 const subgraphEntrypoints: Array<[number, string]> = [
@@ -32,7 +33,15 @@ const startSubgraph = (port: number, entrypoint: string): ReturnType<typeof spaw
     cwd: REPO_ROOT,
     // pin CJS: the root tsconfig declares `module: esnext`, and node's native ESM loading of the
     // entry fails on extensionless relative imports depending on the node version/environment
-    env: { ...process.env, PORT: String(port), TS_NODE_TRANSPILE_ONLY: '1', TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}' },
+    // pin CJS: the base tsconfig declares `module: NodeNext`, and node's native ESM loading of the
+    // entry fails on extensionless relative imports; node10 resolution is required by the commonjs
+    // override and needs ignoreDeprecations on TS 6
+    env: {
+      ...process.env,
+      PORT: String(port),
+      TS_NODE_TRANSPILE_ONLY: '1',
+      TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs","moduleResolution":"node10","ignoreDeprecations":"6.0"}'
+    },
     stdio: 'inherit'
   })
 
@@ -77,8 +86,13 @@ export const startApplications = async (): Promise<TestApplications> => {
   try {
     await Promise.all(subgraphEntrypoints.map(([port], index) => waitForSubgraph(port, processes[index])))
 
+    // the gateway app module sits outside this tsconfig program, so the dynamic import types as any
+    const { AppModule: GatewayAppModule } = (await import('../gateway/src/app.module')) as {
+      AppModule: Type<unknown>
+    }
+
     gatewayApp = (
-      await Test.createTestingModule({ imports: [(await import('../gateway/src/app.module')).AppModule] }).compile()
+      await Test.createTestingModule({ imports: [GatewayAppModule] }).compile()
     ).createNestApplication<NestFastifyApplication>(new FastifyAdapter())
     await gatewayApp.listen(GATEWAY_PORT)
 

@@ -1,5 +1,5 @@
 import { Filter, FilterComparisons, FilterFieldComparison } from '@ptc-org/nestjs-query-core'
-import { Brackets } from 'typeorm'
+import { Brackets, ObjectLiteral } from 'typeorm'
 
 import type { WhereExpressionBuilder } from 'typeorm'
 
@@ -10,7 +10,7 @@ import { EntityComparisonField, SQLComparisonBuilder } from './sql-comparison.bu
  * @internal
  * Builds a WHERE clause from a Filter.
  */
-export class WhereBuilder<Entity> {
+export class WhereBuilder<Entity extends ObjectLiteral> {
   constructor(private readonly sqlComparisonBuilder: SQLComparisonBuilder<Entity> = new SQLComparisonBuilder<Entity>()) {}
 
   /**
@@ -106,13 +106,7 @@ export class WhereBuilder<Entity> {
   ): Where {
     return Object.keys(filter).reduce((w, field) => {
       if (field !== 'and' && field !== 'or') {
-        return this.withFilterComparison(
-          where,
-          field as keyof Entity,
-          this.getField(filter, field as keyof Entity),
-          relationNames,
-          alias
-        )
+        return this.withFilterComparison(where, field, this.getField(filter, field as keyof Entity), relationNames, alias)
       }
       return w
     }, where)

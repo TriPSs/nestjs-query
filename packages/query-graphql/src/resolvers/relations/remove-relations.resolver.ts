@@ -1,4 +1,4 @@
-// eslint-disable-next-line max-classes-per-file
+/* eslint-disable max-classes-per-file */
 import { Args, ArgsType, InputType, Resolver } from '@nestjs/graphql'
 import { Class, ModifyRelationOptions, QueryService } from '@ptc-org/nestjs-query-core'
 
@@ -40,7 +40,7 @@ const RemoveOneRelationMixin =
           description: relation.remove?.description,
           complexity: relation.remove?.complexity
         },
-        mergeBaseResolverOpts(relation.remove, commonResolverOpts),
+        mergeBaseResolverOpts(relation.remove ?? {}, commonResolverOpts),
         {
           interceptors: [AuthorizerInterceptor(DTOClass)]
         }
@@ -88,7 +88,7 @@ const RemoveManyRelationsMixin =
           description: relation.remove?.description,
           complexity: relation.remove?.complexity
         },
-        mergeBaseResolverOpts(relation.remove, commonResolverOpts),
+        mergeBaseResolverOpts(relation.remove ?? {}, commonResolverOpts),
         {
           interceptors: [AuthorizerInterceptor(DTOClass)]
         }

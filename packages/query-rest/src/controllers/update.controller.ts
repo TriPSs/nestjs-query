@@ -1,11 +1,10 @@
 // eslint-disable-next-line max-classes-per-file
 import { PartialType } from '@nestjs/swagger'
-import { Class, DeepPartial, Filter, QueryService } from '@ptc-org/nestjs-query-core'
-import omit from 'lodash.omit'
+import { Class, DeepPartial, Filter, omit, QueryService } from '@ptc-org/nestjs-query-core'
 
-import { ApiSchema, MutationArgsType, Put } from '../'
+import { ApiSchema, MutationArgsType, Patch, Put } from '../'
 import { OperationGroup } from '../auth'
-import { DTONames, getDTONames } from '../common'
+import { DTONames, getDTONames, mergeArrays } from '../common'
 import { AuthorizerFilter, BodyHookArgs } from '../decorators'
 import { ParamArgs } from '../decorators/param-args.decorator'
 import { HookTypes } from '../hooks'
@@ -14,6 +13,11 @@ import { ParamArgsType, UpdateOneInputType } from '../types'
 import { BaseServiceController, ControllerClass, MutationOpts, ServiceController } from './controller.interface'
 
 export interface UpdateControllerOpts<DTO, U = DeepPartial<DTO>> extends MutationOpts {
+  /** DTO used for response serialization and OpenAPI. Defaults to DTOClass. */
+  ReturnDTOClass?: Class<unknown>
+
+  /** HTTP method for the update endpoint. Defaults to 'put'. */
+  method?: 'put' | 'patch'
   UpdateDTOClass?: Class<U>
   UpdateOneInput?: Class<UpdateOneInputType<U>>
 }
@@ -49,11 +53,23 @@ export const Updateable =
     const dtoNames = getDTONames(DTOClass, opts)
 
     const {
+      ReturnDTOClass = DTOClass,
       UpdateDTOClass = defaultUpdateDTO(dtoNames, DTOClass),
       UpdateOneInput = defaultUpdateOneInput(dtoNames, UpdateDTOClass)
     } = opts
 
-    const commonControllerOpts = omit(opts, 'dtoName', 'one', 'many', 'UpdateDTOClass', 'UpdateOneInput', 'UpdateManyInput')
+    const UpdateMethod = opts.method === 'patch' ? Patch : Put
+    const commonControllerOpts = omit(
+      opts,
+      'method',
+      'dtoName',
+      'one',
+      'many',
+      'UpdateDTOClass',
+      'UpdateOneInput',
+      'UpdateManyInput',
+      'ReturnDTOClass'
+    )
 
     @ApiSchema({ name: `Update${DTOClass.name}` })
     class UOI extends MutationArgsType(UpdateOneInput) {}
@@ -62,13 +78,13 @@ export const Updateable =
     class UOP extends ParamArgsType(DTOClass) {}
 
     class UpdateControllerBase extends BaseClass {
-      @Put(
-        () => DTOClass,
+      @UpdateMethod(
+        () => ReturnDTOClass,
         {
           path: opts?.one?.path ?? ':id',
           operation: {
             operationId: `${dtoNames.pluralBaseNameLower}.updateOne`,
-            tags: [...(opts.tags || []), ...(opts.one?.tags ?? [])],
+            tags: mergeArrays(opts.tags, opts.one?.tags),
             description: opts?.one?.description,
             ...opts?.one?.operationOptions
           },

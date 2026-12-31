@@ -1,9 +1,10 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common'
+import { ExecutionContext } from '@nestjs/common'
 import { GqlExecutionContext } from '@nestjs/graphql'
 import { ModifyRelationOptions } from '@ptc-org/nestjs-query-core'
 
 import { AuthorizationContext, OperationGroup } from '../auth'
 import { AuthorizerContext } from '../interceptors'
+import { createGqlParamDecorator } from './gql-param.decorator'
 
 type PartialAuthorizationContext = Partial<AuthorizationContext> & Pick<AuthorizationContext, 'operationGroup' | 'many'>
 
@@ -54,10 +55,10 @@ function getAuthorizationContext(
 }
 
 export function AuthorizerFilter<DTO>(partialAuthContext?: PartialAuthorizationContext): ParameterDecorator {
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
-    const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
-    return createParamDecorator((data: unknown, executionContext: ExecutionContext) =>
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+    const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
+    return createGqlParamDecorator((data: unknown, executionContext: ExecutionContext) =>
       getAuthorizerFilter(getContext<AuthorizerContext<DTO>>(executionContext), authorizationContext)
     )()(target, propertyKey, parameterIndex)
   }
@@ -67,10 +68,10 @@ export function RelationAuthorizerFilter<DTO>(
   relationName: string,
   partialAuthContext?: PartialAuthorizationContext
 ): ParameterDecorator {
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
-    const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
-    return createParamDecorator((data: unknown, executionContext: ExecutionContext) =>
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+    const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
+    return createGqlParamDecorator((data: unknown, executionContext: ExecutionContext) =>
       getRelationAuthFilter(getContext<AuthorizerContext<DTO>>(executionContext), relationName, authorizationContext)
     )()(target, propertyKey, parameterIndex)
   }
@@ -80,10 +81,10 @@ export function ModifyRelationAuthorizerFilter<DTO>(
   relationName: string,
   partialAuthContext?: PartialAuthorizationContext
 ): ParameterDecorator {
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
-    const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
-    return createParamDecorator(
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+    const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
+    return createGqlParamDecorator(
       async (data: unknown, executionContext: ExecutionContext): Promise<ModifyRelationOptions<unknown, unknown>> => {
         const context = getContext<AuthorizerContext<DTO>>(executionContext)
         return {

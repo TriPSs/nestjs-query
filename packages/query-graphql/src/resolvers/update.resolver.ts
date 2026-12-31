@@ -1,4 +1,4 @@
-// eslint-disable-next-line max-classes-per-file
+/* eslint-disable max-classes-per-file */
 import { Args, ArgsType, InputType, PartialType, Resolver } from '@nestjs/graphql'
 import {
   Class,
@@ -6,10 +6,10 @@ import {
   DeleteManyResponse,
   Filter,
   mergeFilter,
+  omit,
   QueryService,
   UpdateManyResponse
 } from '@ptc-org/nestjs-query-core'
-import omit from 'lodash.omit'
 
 import { OperationGroup } from '../auth'
 import { DTONames, getDTONames } from '../common'
@@ -41,7 +41,10 @@ export interface UpdateResolver<DTO, U, QS extends QueryService<DTO, unknown, U>
 
   updateMany(input: MutationArgsType<UpdateManyInputType<DTO, U>>, authFilter?: Filter<DTO>): Promise<UpdateManyResponse>
 
-  updatedOneSubscription(input?: SubscriptionArgsType<DTO>, authFilter?: Filter<DTO>): AsyncIterator<UpdatedEvent<DTO>>
+  updatedOneSubscription(
+    input?: SubscriptionArgsType<SubscriptionFilterInputType<DTO>>,
+    authFilter?: Filter<DTO>
+  ): AsyncIterator<UpdatedEvent<DTO>>
 
   updatedManySubscription(authFilter?: Filter<DTO>): AsyncIterator<UpdatedEvent<DeleteManyResponse>>
 }

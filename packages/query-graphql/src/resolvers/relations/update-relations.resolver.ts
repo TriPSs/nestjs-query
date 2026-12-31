@@ -1,4 +1,4 @@
-// eslint-disable-next-line max-classes-per-file
+/* eslint-disable max-classes-per-file */
 import { Args, ArgsType, InputType, Resolver } from '@nestjs/graphql'
 import { Class, ModifyRelationOptions, QueryService } from '@ptc-org/nestjs-query-core'
 
@@ -37,10 +37,10 @@ const UpdateOneRelationMixin =
       @ResolverRelationMutation(
         () => DTOClass,
         {
-          description: relation.update?.description,
+          description: relation.update?.description ?? 'Sets the provided relation, replacing any existing relation.',
           complexity: relation.update?.complexity
         },
-        mergeBaseResolverOpts(relation.update, commonResolverOpts),
+        mergeBaseResolverOpts(relation.update ?? {}, commonResolverOpts),
         {
           interceptors: [AuthorizerInterceptor(DTOClass)]
         }
@@ -91,10 +91,10 @@ const UpdateManyRelationMixin =
       @ResolverRelationMutation(
         () => DTOClass,
         {
-          description: relation.update?.description,
+          description: relation.update?.description ?? 'Adds the provided relations without removing existing relations.',
           complexity: relation.update?.complexity
         },
-        mergeBaseResolverOpts(relation.update, commonResolverOpts),
+        mergeBaseResolverOpts(relation.update ?? {}, commonResolverOpts),
         {
           interceptors: [AuthorizerInterceptor(DTOClass)]
         }
@@ -114,9 +114,12 @@ const UpdateManyRelationMixin =
       @ResolverRelationMutation(
         () => DTOClass,
         {
+          description:
+            relation.update?.description ??
+            'Replaces all existing relations with the provided relations. An empty list removes all relations.',
           complexity: relation.update?.complexity
         },
-        mergeBaseResolverOpts(relation.update, commonResolverOpts),
+        mergeBaseResolverOpts(relation.update ?? {}, commonResolverOpts),
         {
           interceptors: [AuthorizerInterceptor(DTOClass)]
         }

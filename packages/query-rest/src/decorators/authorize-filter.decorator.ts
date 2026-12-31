@@ -13,7 +13,7 @@ function getAuthorizerFilter<C extends AuthorizerContext<unknown>>(context: C, a
   if (!context.authorizer) {
     return undefined
   }
-  return context.authorizer.authorize(context, authorizationContext)
+  return context.authorizer.authorize({ req: context }, authorizationContext)
 }
 
 // function getRelationAuthFilter<C extends AuthorizerContext<unknown>>(
@@ -51,9 +51,9 @@ function getAuthorizationContext(
 }
 
 export function AuthorizerFilter<DTO>(partialAuthContext?: PartialAuthorizationContext): ParameterDecorator {
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  return (target: object, propertyKey: string | symbol, parameterIndex: number) => {
-    const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+  return (target: object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+    const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
     return createParamDecorator((data: unknown, executionContext: ExecutionContext) =>
       getAuthorizerFilter(getContext<AuthorizerContext<DTO>>(executionContext), authorizationContext)
     )()(target, propertyKey, parameterIndex)
@@ -64,9 +64,9 @@ export function AuthorizerFilter<DTO>(partialAuthContext?: PartialAuthorizationC
 //   relationName: string,
 //   partialAuthContext?: PartialAuthorizationContext
 // ): ParameterDecorator {
-//   // eslint-disable-next-line @typescript-eslint/ban-types
-//   return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
-//     const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
+//   // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+//   return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+//     const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
 //     return createParamDecorator((data: unknown, executionContext: ExecutionContext) =>
 //       getRelationAuthFilter(getContext<AuthorizerContext<DTO>>(executionContext), relationName, authorizationContext)
 //     )()(target, propertyKey, parameterIndex)
@@ -77,9 +77,9 @@ export function AuthorizerFilter<DTO>(partialAuthContext?: PartialAuthorizationC
 //   relationName: string,
 //   partialAuthContext?: PartialAuthorizationContext
 // ): ParameterDecorator {
-//   // eslint-disable-next-line @typescript-eslint/ban-types
-//   return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
-//     const authorizationContext = getAuthorizationContext(propertyKey, partialAuthContext)
+//   // eslint-disable-next-line @typescript-eslint/no-empty-object-type,@typescript-eslint/no-unsafe-function-type,@typescript-eslint/no-wrapper-object-types
+//   return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
+//     const authorizationContext = getAuthorizationContext(propertyKey ?? target.constructor.name, partialAuthContext)
 //     return createParamDecorator(
 //       async (data: unknown, executionContext: ExecutionContext): Promise<ModifyRelationOptions<unknown, unknown>> => {
 //         const context = getContext<AuthorizerContext<DTO>>(executionContext)

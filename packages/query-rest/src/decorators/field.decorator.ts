@@ -1,18 +1,23 @@
 import { applyDecorators } from '@nestjs/common'
-import { ApiProperty, ApiPropertyOptions } from '@nestjs/swagger'
+import { ApiHideProperty, ApiProperty, ApiPropertyOptions } from '@nestjs/swagger'
 import { Expose, Transform, TransformationType, Type } from 'class-transformer'
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBase64,
   IsBoolean,
   IsDate,
+  IsEmail,
   IsEnum,
+  IsInt,
+  IsIP,
   IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -26,6 +31,8 @@ import { ReturnTypeFunc } from '../interfaces/return-type-func'
 const OPENAPI_METADATA_FACTORY = '_OPENAPI_METADATA_FACTORY'
 
 export type FieldOptions = ApiPropertyOptions & {
+  /** Omit this property from the DTO's OpenAPI schema. */
+  hideFromSwagger?: boolean
   // prevents the IsEnum decorator from being added
   skipIsEnum?: boolean
   skipRequired?: boolean
@@ -64,7 +71,7 @@ export function Field(returnTypeFunction?: ReturnTypeFunc, options?: FieldOption
 export function Field(
   returnTypeFuncOrOptions?: ReturnTypeFunc | FieldOptions,
   maybeOptions?: FieldOptions
-): MethodDecorator | PropertyDecorator {
+): MethodDecorator & PropertyDecorator {
   let returnTypeFunc: ReturnTypeFunc | undefined
   let advancedOptions: FieldOptions | undefined
   if (typeof returnTypeFuncOrOptions === 'function') {
@@ -76,39 +83,50 @@ export function Field(
     advancedOptions = maybeOptions
   }
 
-  return <D>(target: object, propertyKey: string, descriptor: TypedPropertyDescriptor<D>) => {
+  return <D>(target: object, propertyKey: string | symbol, descriptor?: TypedPropertyDescriptor<D>) => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-    const metadataType = target?.constructor?.[OPENAPI_METADATA_FACTORY]?.()[propertyKey]?.type as ReturnTypeFunc | undefined
+    const metadataType = (
+      target.constructor as { _OPENAPI_METADATA_FACTORY?: () => Record<PropertyKey, { type?: ReturnTypeFunc }> }
+    )[OPENAPI_METADATA_FACTORY]?.()[propertyKey]?.type
     const returnedType = !returnTypeFunc
       ? (metadataType?.() ?? Reflect.getMetadata('design:type', target, propertyKey))
       : returnTypeFunc()
 
-    const isArray = returnedType && Array.isArray(returnedType)
-    const type = isArray ? returnedType[0] : returnedType
+    const isArray = Array.isArray(returnedType) || (advancedOptions?.type === 'integer' && advancedOptions.isArray === true)
+    const type = Array.isArray(returnedType) ? returnedType[0] : returnedType
 
-    const options = {
+    const options: FieldOptions = {
       required: !advancedOptions?.nullable && advancedOptions?.default === undefined,
       example: advancedOptions?.default,
       ...advancedOptions
-    }
+    } as FieldOptions
 
     // TypeScript emits Object as the design type for enum properties. Infer the
     // primitive type from the enum so Swagger does not generate an Object schema.
     const enumType = getEnumType(options.enum)
-    const resolvedType = type === Object ? (enumType ?? type) : type
+    const isInteger = options.type === 'integer'
+    const resolvedType = isInteger ? Number : type === Object ? (enumType ?? type) : type
+
+    if (isInteger && options.format === 'int32') {
+      options.minimum = Math.max(options.minimum ?? -2147483648, -2147483648)
+      options.maximum = Math.min(options.maximum ?? 2147483647, 2147483647)
+    }
 
     // Remove non-valid options
     delete options.forceArray
     delete options.skipIsEnum
     delete options.skipRequired
+    delete options.hideFromSwagger
 
     const decorators: Array<PropertyDecorator> = [
       Expose({ name: advancedOptions?.name }),
-      ApiProperty({
-        type: metadataType ?? resolvedType,
-        isArray: metadataType ? undefined : isArray,
-        ...(options as ApiPropertyOptions)
-      })
+      advancedOptions?.hideFromSwagger
+        ? ApiHideProperty()
+        : ApiProperty({
+            type: metadataType ?? resolvedType,
+            isArray: metadataType && !isInteger ? undefined : isArray,
+            ...(options as ApiPropertyOptions)
+          })
     ]
 
     if (isArray) {
@@ -144,11 +162,11 @@ export function Field(
     }
 
     if (options.minimum !== undefined) {
-      decorators.push(Min(options.minimum))
+      decorators.push(Min(options.minimum, { each: isInteger && isArray }))
     }
 
     if (options.maximum !== undefined) {
-      decorators.push(Max(options.maximum))
+      decorators.push(Max(options.maximum, { each: isInteger && isArray }))
     }
 
     if (resolvedType && resolvedType !== Boolean) {
@@ -167,7 +185,7 @@ export function Field(
     if (resolvedType === String) {
       decorators.push(IsString({ each: isArray }))
     } else if (resolvedType === Number) {
-      decorators.push(IsNumber({}, { each: isArray }))
+      decorators.push(isInteger ? IsInt({ each: isArray }) : IsNumber({}, { each: isArray }))
     } else if (resolvedType === Date) {
       decorators.push(IsDate({ each: isArray }))
     } else if (resolvedType === Boolean) {
@@ -178,14 +196,23 @@ export function Field(
       )
     } else if ((returnTypeFunc || metadataType) && typeof resolvedType === 'function') {
       decorators.push(ValidateNested({ each: isArray }))
-
-      if (!isArray) {
-        decorators.push(IsObject())
-      }
+      decorators.push(IsObject({ each: isArray }))
     }
 
     if (options.enum && !advancedOptions?.skipIsEnum) {
       decorators.push(IsEnum(options.enum, { each: isArray }))
+    }
+
+    if (options.format === 'uuid') {
+      decorators.push(IsUUID(undefined, { each: isArray }))
+    } else if (options.format === 'email') {
+      decorators.push(IsEmail({}, { each: isArray }))
+    } else if (options.format === 'ipv4') {
+      decorators.push(IsIP('4', { each: isArray }))
+    } else if (options.format === 'ipv6') {
+      decorators.push(IsIP('6', { each: isArray }))
+    } else if (options.format === 'byte') {
+      decorators.push(IsBase64({}, { each: isArray }))
     }
 
     return applyDecorators(...decorators)(target, propertyKey, descriptor)

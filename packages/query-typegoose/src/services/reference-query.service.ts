@@ -73,7 +73,7 @@ export abstract class ReferenceQueryService<Entity extends Base> {
       }, Promise.resolve(new Map<DocumentType<Entity>, AggregateResponse<DocumentType<Relation>>[]>()))
     }
     const assembler = AssemblerFactory.getAssembler(RelationClass, this.getReferenceEntity(relationName))
-    const refFilter = this.getReferenceFilter(relationName, dto, assembler.convertQuery({ filter }).filter)
+    const refFilter = this.getReferenceFilter(relationName, dto, assembler.convertQuery({ filter }).filter ?? {})
     if (!refFilter) {
       return []
     }
@@ -120,7 +120,7 @@ export abstract class ReferenceQueryService<Entity extends Base> {
     const assembler = AssemblerFactory.getAssembler(RelationClass, this.getReferenceEntity(relationName))
     const relationModel = this.getReferenceModel<Relation>(relationName)
     const referenceQueryBuilder = this.getReferenceQueryBuilder(relationName)
-    const refFilter = this.getReferenceFilter(relationName, dto, assembler.convertQuery({ filter }).filter)
+    const refFilter = this.getReferenceFilter(relationName, dto, assembler.convertQuery({ filter }).filter ?? {})
     if (!refFilter) {
       return 0
     }
@@ -338,7 +338,7 @@ export abstract class ReferenceQueryService<Entity extends Base> {
     const refFilter = {
       _id: { [Array.isArray(referenceIds) ? 'in' : 'eq']: referenceIds }
     } as unknown as Filter<Ref>
-    return mergeFilter(filter ?? ({} as Filter<Ref>), refFilter)
+    return mergeFilter(filter ?? {}, refFilter)
   }
 
   private getVirtualReferenceFilter<Ref>(virtualType: VirtualTypeWithOptions, entity: Entity, filter?: Filter<Ref>): Filter<Ref> {
@@ -348,7 +348,7 @@ export abstract class ReferenceQueryService<Entity extends Base> {
     const lookupFilter = {
       [foreignField as keyof Ref]: { [isArray ? 'in' : 'eq']: refVal }
     } as unknown as Filter<Ref>
-    return mergeFilter(filter ?? ({} as Filter<Ref>), lookupFilter)
+    return mergeFilter(filter ?? {}, lookupFilter)
   }
 
   private getReferenceModel<Ref>(refName: string): ReturnModelType<Class<Ref>> {
@@ -404,7 +404,7 @@ export abstract class ReferenceQueryService<Entity extends Base> {
 
   private async findAndUpdate(
     id: string | number,
-    filter: Filter<Entity>,
+    filter: Filter<Entity> | undefined,
     query: mongoose.UpdateQuery<DocumentType<Entity>>
   ): Promise<DocumentType<Entity>> {
     const entity = await this.Model.findOneAndUpdate(this.filterQueryBuilder.buildIdFilterQuery(id, filter), query, {

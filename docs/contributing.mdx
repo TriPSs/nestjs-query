@@ -123,11 +123,11 @@ To start your example run the following
 
 ### Running Lint
 
-`npm run lint`
+`yarn lint`
 
 ### Running Unit Tests
 
-`npm run jest:unit`
+`yarn test`
 
 ### Running E2E Tests
 
@@ -143,7 +143,7 @@ docker compose up -d
 To run the tests you can issue the following from the root
 
 ```bash
-npm run jest:e2e
+yarn test:e2e
 ```
 
 ### Running All Tests
@@ -151,8 +151,25 @@ npm run jest:e2e
 <Note>You will need to start the backing services described in `Running E2E Tests` first.</Note>
 
 ```bash
-npm run jest
+yarn test
+yarn test:e2e
 ```
+
+## Releases
+
+Run a release from a clean checkout with complete Git history and tags:
+
+```bash
+# Stable release
+yarn isox run workspace:version --prod
+
+# Alpha release
+yarn isox run workspace:version --config=alpha --releaseAs=patch
+```
+
+Isox updates the package versions locally, builds all packages, publishes them to npm, pushes the release tag, and creates the GitHub release. Alpha packages use the `alpha` npm tag and GitHub prerelease flag. Authenticate npm and the GitHub CLI before running these commands locally.
+
+Releases tag the existing commit. Generated manifest and changelog changes remain staged locally; the release does not create or push a version commit. Build or publish failures stop the sequence before the tag is pushed or a GitHub release is created.
 
 ## Conventional Commits
 
@@ -195,8 +212,7 @@ Running the documentation locally is the easiest way to view your changes to ens
 To run the docs locally do the following:
 
 ```bash
-cd ./docs
-yarn dlx mint dev
+yarn isox serve docs
 ```
 
 ### Creating A New Page

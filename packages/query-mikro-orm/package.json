@@ -1,6 +1,6 @@
 {
   "name": "@ptc-org/nestjs-query-mikro-orm",
-  "version": "10.0.3",
+  "version": "11.1.0-alpha.1",
   "description": "MikroORM adapter for @ptc-org/nestjs-query-core",
   "homepage": "https://github.com/fullstackhouse/nestjs-query#readme",
   "bugs": {
@@ -8,33 +8,35 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fullstackhouse/nestjs-query.git",
+    "url": "git+https://github.com/TriPSs/nestjs-query.git",
     "directory": "packages/query-mikro-orm"
   },
   "license": "MIT",
-  "main": "src/index.js",
-  "types": "src/index.d.ts",
+  "main": "index.js",
+  "types": "index.d.ts",
   "directories": {
-    "lib": "src",
+    "lib": ".",
     "test": "__tests__"
   },
   "files": [
-    "src/**"
+    "**/*.js",
+    "**/*.d.ts",
+    "**/*.js.map"
   ],
   "dependencies": {
-    "tslib": "^2.8.1"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@mikro-orm/better-sqlite": "^6.6.14",
-    "@mikro-orm/core": "^6.6.14",
+    "@mikro-orm/better-sqlite": "^6.6.17",
+    "@mikro-orm/core": "^6.6.17",
     "@mikro-orm/nestjs": "^6.1.2",
-    "@mikro-orm/sqlite": "^6.6.14"
+    "@mikro-orm/sqlite": "^6.6.17"
   },
   "peerDependencies": {
     "@mikro-orm/core": "^6.0.0",
     "@mikro-orm/nestjs": "^6.0.0",
-    "@nestjs/common": "^10.0.0 || ^11.0.0",
-    "@ptc-org/nestjs-query-core": "^9.0.0"
+    "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0",
+    "@ptc-org/nestjs-query-core": "workspace:^"
   },
   "publishConfig": {
     "access": "public"

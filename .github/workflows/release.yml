@@ -13,27 +13,37 @@ on:
           - alpha
 
       releaseAs:
-        description: Release as (Required if env = alpha)
-        required: false
+        description: Release as (auto uses commits for prod and patch for alpha)
+        required: true
+        default: auto
         type: choice
         options:
-          - premajor
-          - preminor
-          - prepatch
-          - prerelease
+          - auto
+          - major
+          - minor
+          - patch
 
-env:
-  NX_BRANCH: ${{ github.event.number }}
-  NX_RUN_GROUP: ${{ github.run_id }}
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Cache node modules
         id: cache
@@ -47,27 +57,24 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: yarn install
 
-      - name: GIT/NPM config
+      - name: Configure Git
         run: |
-          git config user.name "${GITHUB_ACTOR}"
-          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
-          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > .npmrc
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
-      - name: Version
+      - name: Release
         if: ${{ inputs.environment == 'prod' }}
-        run: yarn nx run workspace:version
+        env:
+          RELEASE_AS: ${{ inputs.releaseAs }}
+        run: |
+          if [ "$RELEASE_AS" = auto ]; then
+            yarn isox run workspace:version --prod
+          else
+            yarn isox run workspace:version --prod --releaseAs="$RELEASE_AS"
+          fi
 
-      - name: Version (Alpha)
+      - name: Release (Alpha)
         if: ${{ inputs.environment == 'alpha' }}
-        run: yarn nx run workspace:version --releaseAs=${{inputs.releaseAs}} --preid=alpha
-
-      - name: Build
-        run: yarn nx run-many --target=build --all
-
-      - name: Publish
-        run: yarn nx run-many --target=publish --all
-
-      - name: Push GIT
-        run: git push --follow-tags
+        env:
+          RELEASE_AS: ${{ inputs.releaseAs == 'auto' && 'patch' || inputs.releaseAs }}
+        run: yarn isox run workspace:version --config=alpha --releaseAs="$RELEASE_AS"

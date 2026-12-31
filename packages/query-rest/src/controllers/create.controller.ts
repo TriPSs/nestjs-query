@@ -1,11 +1,10 @@
 // eslint-disable-next-line max-classes-per-file
 import { OmitType } from '@nestjs/swagger'
-import { AuthValidationOpts, Class, DeepPartial, Filter, QueryService } from '@ptc-org/nestjs-query-core'
-import omit from 'lodash.omit'
+import { AuthValidationOpts, Class, DeepPartial, Filter, omit, QueryService } from '@ptc-org/nestjs-query-core'
 
 import { ApiSchema, HookTypes, MutationArgsType, Post } from '../'
 import { OperationGroup } from '../auth'
-import { DTONames, getDTONames } from '../common'
+import { DTONames, getDTONames, mergeArrays } from '../common'
 import { AuthorizerFilter } from '../decorators'
 import { BodyHookArgs } from '../decorators/hook-args.decorator'
 import { ParamArgs } from '../decorators/param-args.decorator'
@@ -24,6 +23,9 @@ export interface CreateControllerOpts<DTO, C = DeepPartial<DTO>> extends Mutatio
    * The class to be used for `createOne` input.
    */
   CreateOneInput?: Class<CreateOneInputType<C>>
+
+  /** DTO used for response serialization and OpenAPI. Defaults to DTOClass. */
+  ReturnDTOClass?: Class<unknown>
 
   one?: MutationOpts['one'] & AuthValidationOpts
 }
@@ -60,11 +62,21 @@ export const Creatable =
     const dtoNames = getDTONames(DTOClass, opts)
 
     const {
+      ReturnDTOClass = DTOClass,
       CreateDTOClass = defaultCreateDTO(dtoNames, DTOClass),
       CreateOneInput = defaultCreateOneInput(dtoNames, CreateDTOClass)
     } = opts
 
-    const commonControllerOpts = omit(opts, 'dtoName', 'one', 'many', 'CreateDTOClass', 'CreateOneInput', 'CreateManyInput')
+    const commonControllerOpts = omit(
+      opts,
+      'dtoName',
+      'one',
+      'many',
+      'CreateDTOClass',
+      'CreateOneInput',
+      'CreateManyInput',
+      'ReturnDTOClass'
+    )
     const validateCreateOneWithAuthFilter = opts.one?.validateWithAuthFilter ?? opts.validateWithAuthFilter ?? false
 
     @ApiSchema({ name: `Create${DTOClass.name}` })
@@ -75,13 +87,13 @@ export const Creatable =
 
     class CreateControllerBase extends BaseClass {
       @Post(
-        () => DTOClass,
+        () => ReturnDTOClass,
         {
           disabled: opts.disabled,
           path: opts.one?.path,
           operation: {
             operationId: `${dtoNames.pluralBaseNameLower}.createOne`,
-            tags: [...(opts.tags || []), ...(opts.one?.tags ?? [])],
+            tags: mergeArrays(opts.tags, opts.one?.tags),
             description: opts?.one?.description,
             ...opts?.one?.operationOptions
           },

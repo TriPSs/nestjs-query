@@ -1,7 +1,9 @@
 import { Controller, INestApplication, UnauthorizedException } from '@nestjs/common'
+import { ApiTags, DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
 import { Test } from '@nestjs/testing'
-import { Filter, QueryService } from '@ptc-org/nestjs-query-core'
+import { Filter, NoOpQueryService, QueryService } from '@ptc-org/nestjs-query-core'
 import request from 'supertest'
+import { vi } from 'vitest'
 
 import { Authorizer, getAuthorizerToken, OperationGroup } from '../../src/auth'
 import { CreateController, CreateControllerOpts } from '../../src/controllers/create.controller'
@@ -12,6 +14,31 @@ describe('CreateController', () => {
 
   afterEach(() => app?.close())
 
+  it('keeps Swagger decorator tags when no generated tags are configured', async () => {
+    class TestDTO {
+      @Field()
+      name!: string
+    }
+
+    @ApiTags('controller')
+    @Controller('tests')
+    class TestController extends CreateController(TestDTO, { decorators: [ApiTags('create')] }) {
+      constructor() {
+        super(NoOpQueryService.getInstance())
+      }
+    }
+
+    const module = await Test.createTestingModule({
+      controllers: [TestController],
+      providers: [{ provide: getAuthorizerToken(TestDTO), useValue: { authorize: vi.fn() } }]
+    }).compile()
+    app = module.createNestApplication()
+
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build())
+
+    expect(document.paths['/tests']?.post?.tags).toEqual(['controller', 'create'])
+  })
+
   it('authorizes createOne before calling the query service', async () => {
     class TestDTO {
       @Field()
@@ -19,11 +46,11 @@ describe('CreateController', () => {
     }
 
     const service = {
-      createOne: jest.fn()
+      createOne: vi.fn()
     }
     const authorizer: Authorizer<TestDTO> = {
-      authorize: jest.fn().mockRejectedValue(new UnauthorizedException()),
-      authorizeRelation: jest.fn()
+      authorize: vi.fn().mockRejectedValue(new UnauthorizedException()),
+      authorizeRelation: vi.fn()
     }
 
     @Controller('tests')
@@ -66,11 +93,11 @@ describe('CreateController', () => {
 
     const setupApp = async (opts: CreateControllerOpts<ValidatedDTO>, resolvedAuthFilter: Filter<ValidatedDTO> | undefined) => {
       const service = {
-        createOne: jest.fn().mockImplementation((input: ValidatedDTO) => Promise.resolve(input))
+        createOne: vi.fn().mockImplementation((input: ValidatedDTO) => Promise.resolve(input))
       }
       const authorizer: Authorizer<ValidatedDTO> = {
-        authorize: jest.fn().mockResolvedValue(resolvedAuthFilter),
-        authorizeRelation: jest.fn()
+        authorize: vi.fn().mockResolvedValue(resolvedAuthFilter),
+        authorizeRelation: vi.fn()
       }
 
       @Controller('validated-tests')
