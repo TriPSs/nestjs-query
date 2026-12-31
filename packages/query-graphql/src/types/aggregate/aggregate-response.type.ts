@@ -1,9 +1,14 @@
-import { Field, Float, Int, ObjectType } from '@nestjs/graphql'
-import { AggregateResponse, Class, MapReflector, NumberAggregate, TypeAggregate } from '@ptc-org/nestjs-query-core'
+import { Field, Float, Int, ObjectType, registerEnumType, TypeMetadataStorage } from '@nestjs/graphql'
+import { AggregateResponse, Class, GroupBy, MapReflector, NumberAggregate, TypeAggregate } from '@ptc-org/nestjs-query-core'
 import { GraphQLScalarType } from 'graphql'
 
 import { getGraphqlObjectName } from '../../common'
 import { FilterableFieldDescriptor, getFilterableFields, SkipIf } from '../../decorators'
+
+registerEnumType(GroupBy, {
+  name: 'GroupBy', // this one is mandatory
+  description: 'Group by' // this one is optional
+})
 
 const reflector = new MapReflector('nestjs-query:aggregate-response-type')
 
@@ -29,6 +34,20 @@ function AggregateGroupByType<DTO>(name: string, fields: FilterableFieldDescript
   fields.forEach(({ propertyName, schemaName, target, returnTypeFunc }) => {
     const rt = returnTypeFunc ? returnTypeFunc() : target
     Field(() => rt, { name: schemaName, nullable: true })(Aggregated.prototype, propertyName)
+    if (target === Date) {
+      // The `by` argument belongs to the type's SDL: @nestjs/graphql 14 binds field
+      // resolvers inherited by the CRUD resolver to the final resolver's parent type,
+      // so no resolver provider can carry it for manually composed resolvers.
+      TypeMetadataStorage.addMethodParamMetadata({
+        kind: 'arg',
+        name: 'by',
+        target: Aggregated,
+        methodName: propertyName,
+        typeFn: () => GroupBy,
+        index: 0,
+        options: { defaultValue: GroupBy.DAY }
+      })
+    }
   })
 
   return Aggregated

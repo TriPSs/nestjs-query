@@ -74,7 +74,7 @@ export const Aggregateable =
       }
     }
 
-    // group-by field resolvers are registered separately (see createGroupByResolver)
+    // the `by` argument of group-by fields is declared by the aggregate group-by type itself
     return AggregateResolverBase
   }
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- intentional
