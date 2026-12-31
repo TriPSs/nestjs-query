@@ -1,6 +1,8 @@
-import { Column, DeleteDateColumn, Entity, PrimaryColumn } from 'typeorm'
+import { Column, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm'
 
-@Entity()
+import { TestSoftDeleteRelation } from './test-soft-delete.relation'
+
+@Entity({ orderBy: { testEntityPk: 'ASC' } })
 export class TestSoftDeleteEntity {
   @PrimaryColumn({ name: 'test_entity_pk' })
   testEntityPk!: string
@@ -19,4 +21,8 @@ export class TestSoftDeleteEntity {
 
   @DeleteDateColumn({ name: 'deleted_at' })
   deletedAt?: Date
+
+  @ManyToOne(() => TestSoftDeleteRelation, { nullable: true })
+  @JoinColumn({ name: 'soft_delete_relation_id' })
+  softDeleteRelation?: TestSoftDeleteRelation
 }
